@@ -120,3 +120,26 @@ def test_a_permit_is_given_to_its_own_machine_only(world):
     own = w.holder(job)
     other = next(m for m in w.machines.values() if m is not own)
     assert other.fetch(job, 1) is None and own.fetch(job, 1) and own.fetch(job, 2) is None
+
+
+@pytest.mark.parametrize("then", ["out", "back"])
+def test_a_machine_that_was_taken_out_gets_no_launch(world, then):
+    w = world(PUSH)
+    w.parts.launcher.says |= {"available": False}
+    job = w.job()
+    w.operator("out", machine="m1", why="a check")
+    if then == "back":
+        w.operator("back", machine="m1", nothing_runs=True, nothing_remains=True)
+    w.parts.launcher.says |= {"available": True}
+    w.work(2)
+    assert not w.parts.launcher.requests and w.attempts(job)[0]["launched"] is None
+
+
+def test_a_machine_that_is_out_of_service_gets_no_permit(world):
+    w = world()
+    job = w.job()
+    machine = w.holder(job)
+    w.operator("out", machine=machine.name, why="a check")
+    assert machine.fetch(job, 1) is None
+    w.operator("back", machine=machine.name, nothing_runs=True, nothing_remains=True)
+    assert machine.next() is None, "its place was given away"

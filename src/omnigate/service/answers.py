@@ -6,6 +6,7 @@ class Answer(Exception):
 
     status = 500
     kind = None
+    why = None      # for the service's own records, never for the one who asked
 
     def __init__(self, reason, **more):
         super().__init__(reason)

@@ -210,6 +210,7 @@ CREATE TABLE machines (
     reported moment,
     contact moment,
     out boolean NOT NULL DEFAULT false,         -- out of service
+    taken_out boolean NOT NULL DEFAULT false,   -- by an operator, and not only because it lost its journal
     why text,
     left_service bigint,
     returned_service bigint,

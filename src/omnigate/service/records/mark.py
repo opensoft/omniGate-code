@@ -67,11 +67,11 @@ class Mark:
         write(self.folder / "mark.json", json.dumps({"change": change}).encode())
         self.change = change
 
+    def make_key(self):
+        """At the first start only. A file that already lies here was supplied, so it is replaced."""
+        write(self.folder / "signing.key", Ed25519PrivateKey.generate().private_bytes_raw())
+
     def key(self):
-        """The signing key of this test run. It is made here and never supplied."""
-        path = self.folder / "signing.key"
-        raw = read(path)
-        if raw is None:
-            raw = Ed25519PrivateKey.generate().private_bytes_raw()
-            write(path, raw)
-        return Ed25519PrivateKey.from_private_bytes(raw)
+        """The signing key of this test run. None when it is missing or damaged."""
+        raw = read(self.folder / "signing.key")
+        return Ed25519PrivateKey.from_private_bytes(raw) if raw and len(raw) == 32 else None

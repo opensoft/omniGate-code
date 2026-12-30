@@ -27,7 +27,11 @@
         "job_type": {"$ref": "#/$defs/long"},
         "issuer_principal_ref": {"type": "object", "required": ["principal_id"], "properties": {"principal_id": {"$ref": "#/$defs/long"}}},
         "owning_scope": {}, "issued_at": {}, "customer_subject_ref": {}, "workflow_refs": {},
-        "worker_requirements": {}, "routing_policy_ref": {}, "approval_requirements": {},
+        "worker_requirements": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"pool_id": {"$ref": "#/$defs/long"}, "capability_ids": {"$ref": "#/$defs/names"}}
+        },
+        "routing_policy_ref": {}, "approval_requirements": {},
         "required_output_ids": {}, "trace_root_ref": {}, "stop_condition_ids": {},
         "cross_layer_requirements": {}, "extensions": {"type": "object"}
       }

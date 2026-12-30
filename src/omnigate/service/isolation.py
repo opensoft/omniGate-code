@@ -23,6 +23,18 @@ def level(facts):
     return 1
 
 
+def data(facts, level):
+    """The data class of a job. Level 1 rules out protected data, so there a missing one counts as private."""
+    said = facts.get("data")
+    return said if said in DATA else "private" if level == 1 else "restricted"
+
+
+def networks(facts):
+    """What an escape test has to cover. A missing fact needs every network that level 1 allows."""
+    said = facts.get("network")
+    return {said} if said in NETWORK else NETWORK - {"open"}
+
+
 def missing(facts):
     known = {"rights": RIGHTS, "code": CODE, "data": DATA, "network": NETWORK}
     lacking = [name for name, values in known.items() if facts.get(name) not in values]

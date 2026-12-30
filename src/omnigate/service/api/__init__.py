@@ -52,6 +52,8 @@ def answer(svc, way, operation, token, raw):
         try:
             said = canonical.read(raw or b"{}")
         except canonical.Malformed as fault:
+            if way == "host":
+                choice.note(svc, "unusable request", who["name"], None, None, operation=operation, why=str(fault))
             raise Refuse(f"the request is not usable JSON: {fault}") from fault
         if operation != "submit":
             wrong = problem(way, {operation: said})
@@ -64,7 +66,10 @@ def answer(svc, way, operation, token, raw):
         # Only the clock is asked without a way to go on. Nothing was stored then.
         fault = Again("the service cannot tell the time now")
     except Restored:
-        svc.notice()
+        try:
+            svc.notice()
+        except psycopg.Error:
+            log.exception("the database that was put in place cannot be read")
         fault = Unknown("the database was restored", **named(said))
     except psycopg.Error:
         log.exception("%s/%s: the database failed", way, operation)

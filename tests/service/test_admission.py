@@ -5,6 +5,7 @@ from copy import deepcopy
 import pytest
 
 from omnigate.service import canonical
+from omnigate.service.api import answer
 
 scenario = pytest.mark.scenario
 
@@ -301,10 +302,99 @@ def test_the_published_envelope_is_accepted_unchanged(world):
     made = deepcopy(w.request())
     made["envelope"] |= {
         "owning_scope": {"scope_kind": "layer"}, "issued_at": "2026-01-01T00:00:00Z", "customer_subject_ref": "urn:x",
-        "workflow_refs": [], "worker_requirements": {"pool_id": "pool", "capability_ids": []}, "routing_policy_ref": {},
+        "workflow_refs": [], "worker_requirements": {"pool_id": "worker-pool-a", "capability_ids": ["fixed-command"]}, "routing_policy_ref": {},
         "approval_requirements": {}, "required_output_ids": ["r"], "trace_root_ref": {}, "stop_condition_ids": [],
     }
     assert w.submit(made)[0] == 200
+
+
+@scenario("A job asks for an agent", "A request names who runs it", "A job states a need that has no rule yet")
+@pytest.mark.parametrize("part, name", [
+    ({"extensions": {"x": {"model": "m"}}}, "envelope.extensions.x.model"),
+    ({"extensions": {"x": [{"Provider-Ref": "p"}]}}, "envelope.extensions.x.Provider-Ref"),
+    ({"extensions": {"keyReference": "k"}}, "envelope.extensions.keyReference"),
+    ({"extensions": {"x": {"agent_ids": []}}}, "envelope.extensions.x.agent_ids"),
+    ({"extensions": {"urgency": 1}}, "envelope.extensions.urgency"),
+    ({"extensions": {"data_location": "x"}}, "envelope.extensions.data_location"),
+    ({"routing_policy_ref": {"machines": ["m1"]}}, "envelope.routing_policy_ref.machines"),
+    ({"worker_requirements": {"pool_id": "p", "capability_ids": ["gpu"]}}, "envelope.worker_requirements.capability_ids=gpu"),
+    ({"worker_requirements": {"pool_id": "p", "capability_ids": ["fixed-command"], "executor": "x"}}, "envelope.worker_requirements.executor"),
+    ({"cross_layer_requirements": [{"binding_ref": {}}]}, "envelope.cross_layer_requirements"),
+])
+def test_a_need_in_the_envelope_is_refused_by_name(world, part, name):
+    w = world()
+    made = w.request()
+    made["envelope"] |= part
+    refusal(w, made, name)
+
+
+def test_an_order_with_addresses_needs_a_network(world):
+    w = world()
+    made = w.request()
+    made["record"]["order"]["addresses"] = ["a.test"]
+    refusal(w, made)
+    made["record"]["facts"]["network"] = "approved"
+    w.approve(made)
+    assert w.submit(made | {"operation": "another"})[0] == 200
+
+
+def test_a_stranger_does_not_learn_which_jobs_have_an_approval(world):
+    w = world()
+    known, unknown = w.request(), w.request()
+    w.approve(known)
+    known["record"]["evidence"] = ["another"]
+    said = [w.submit(made, who="stranger", approve=False)[1] for made in (known, unknown)]
+    assert said[0] == said[1] == {"class": "refused", "reason": "no current approval covers this request"}
+    why = [e["body"]["why"] for e in w.events("submission refused")]
+    assert "another digest" in why[0] and "no approval for this job" in why[1]
+
+
+def test_a_part_that_refuses_does_not_speak_to_the_caller(world):
+    from testkit.parts import No
+
+    w = world()
+
+    def no(body):
+        raise No("machine m1 of owner jane is away")
+
+    w.parts.rings.ring = no
+    status, said = w.submit()
+    assert (status, said) == (503, {"class": "no effect, send again", "reason": "the ring cannot be checked now"})
+
+
+@pytest.mark.parametrize("names", ["submitter", "issuer"])
+def test_whoever_submits_or_issues_a_job_may_not_approve_it(world, names):
+    w = world()
+    made = w.request()
+    if names == "issuer":
+        made["envelope"]["issuer_principal_ref"]["principal_id"] = "robot"
+    w.approve(made, by=[("robot" if names == "issuer" else "app-1", "client")], requester=("somebody", "person"))
+    assert w.submit(made)[0] == 422 and nothing(w)
+
+
+@pytest.mark.parametrize("text", ["a\0b", "a\ud800b"])
+def test_a_character_that_cannot_be_kept_is_refused(world, text):
+    import json
+
+    w = world()
+    made = w.request()
+    made["inputs"]["text"] = text
+    raw = json.dumps(made).encode()
+    status, said = answer(w.service, "caller", "submit", w.people["caller"].token, raw)
+    assert (status, said["class"]) == (422, "refused")
+
+
+def test_a_claim_that_is_confirmed_after_a_stop_gets_its_outcome(world):
+    w = world()
+    w.parts.approval.always("claim", "lost")
+    made = w.request()
+    job = made["envelope"]["job_id"]
+    w.submit(made)
+    w.work()
+    assert w.stop(job)[1]["state"] == "stopped"
+    w.parts.approval.heal()
+    w.work(2)
+    assert w.parts.approval.outcomes == {job: ["stopped"]} and w.status(job)["outcome"]["recorded"]
 
 
 # A new approval

@@ -122,7 +122,7 @@ class World:
             for copy in machine.copies:
                 parts.enrollment.bindings[copy["worker"], copy["copy"]] = {"machine": name, "revision": 1, "current": True}
             parts.evidence.machines[name] = {
-                "machine": name, "setup": {"signed": True, "digest": SETUP},
+                "machine": name, "setup": {"signed": True, "digest": SETUP, "executors": list(plan["executors"][row["kind"]])},
                 "escape": {
                     "level": 1, "passed": True, "tested": self.clock.now(), "setup": SETUP,
                     "networks": ["none", "approved"], "executors": list(plan["executors"][row["kind"]]),

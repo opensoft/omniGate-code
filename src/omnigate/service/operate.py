@@ -45,7 +45,7 @@ def out(svc, who, said):
         row = tx.one("SELECT * FROM machines WHERE machine = %s", machine)
         if row:
             more = {} if row["out"] else {"left_service": tx.number}
-            tx.set("machines", {"machine": machine}, out=True, why=said["why"], **more)
+            tx.set("machines", {"machine": machine}, out=True, taken_out=True, why=said["why"], **more)
             tx.event("machine out of service", who["name"], machine=machine, why=said["why"])
             contact.leave(svc, tx, machine, said["why"], places=True)
     if not row:
@@ -66,7 +66,7 @@ def back(svc, who, said):
             answer = Refuse("its journal was not compared since the recovery")
         else:
             lost = {"refuses": tx.number, "compared": True} if said.get("journal_lost") else {}
-            tx.set("machines", {"machine": machine}, out=False, why=None, returned_service=tx.number, **lost)
+            tx.set("machines", {"machine": machine}, out=False, taken_out=False, why=None, returned_service=tx.number, **lost)
             tx.event("machine back in service", who["name"], machine=machine, journal_lost=bool(said.get("journal_lost")))
             for place in tx.all("SELECT * FROM reservations WHERE machine = %s AND released IS NULL", machine):
                 closing.release(tx, place["job"], place["number"], machine, "the machine was checked")

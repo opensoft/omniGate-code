@@ -85,7 +85,8 @@ def next_launch(svc, who, said):
             return {"class": "accepted", "launch": None}
         attempt = tx.one(
             "SELECT * FROM attempts WHERE machine = %s AND state = 'open' AND launched IS NOT NULL "
-            "AND handed IS NULL AND launcher->>'name' = 'host-pull' ORDER BY placed LIMIT 1", machine,
+            "AND handed IS NULL AND launcher->>'name' = 'host-pull' AND EXISTS (SELECT 1 FROM reservations r "
+            "WHERE r.job = attempts.job AND r.number = attempts.number AND r.released IS NULL) ORDER BY placed LIMIT 1", machine,
         )
         if attempt is None:
             return {"class": "accepted", "launch": None}
@@ -101,6 +102,8 @@ def permit(svc, who, said):
         row = attempt and rows.one("SELECT * FROM permits WHERE job = %s AND number = %s", said["job"], said["number"])
         if not row or not attempt["launched"]:
             raise Refuse("no launched attempt with this number is known for this machine")
+        if rows.one("SELECT out FROM machines WHERE machine = %s", who["name"])["out"]:
+            raise Refuse("the machine is out of service")
         return {"class": "accepted", "permit": {"body": row["body"], "signature": row["signature"]}}
 
 

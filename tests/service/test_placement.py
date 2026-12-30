@@ -45,7 +45,11 @@ def test_the_permit_binds_everything_and_leaves_the_choice_open(world):
     }
     assert all(body[name] not in (None, "", {}) for name in bound)
     assert body["added_later"] == ["worker", "worker_version", "worker_copy", "executor", "binding_revision", "sign_out"]
-    assert {"agent", "model", "key", "spending_limit", "sandbox"} <= set(body["not_used"])
+    unused = {
+        "agent", "model", "key", "spending_limit", "sandbox", "runtime_capability_grant", "persona",
+        "behavioral_evidence", "procedure_releases", "context_decisions",
+    }
+    assert unused <= set(body["not_used"])
     assert set(body) == bound | {"version", "permit", "added_later", "not_used"}
     assert body["expires"] < body["start_by"] < body["run_by"] and body["offline_minutes"] <= 60
     assert not {"worker", "copy", "executor"} & set(body)
@@ -296,3 +300,15 @@ def test_the_choice_of_a_machine_checks_the_records_again(world):
     answers = [placement.put(w.service, job, "m1", "text-worker", facts) for job, facts in both]
     assert answers[0] == [] and "capacity_exhausted" in answers[1][-1]
     assert len(w.places()) == 1
+
+
+@pytest.mark.parametrize("change", [{"work_class": "storage"}, {"data": "public"}, {"source": "another"}])
+def test_a_ring_that_changed_since_the_submission_gets_no_attempt(world, change):
+    w = world()
+    w.parts.approval.always("claim", "silent")
+    made = w.request()
+    assert w.submit(made)[0] == 200
+    w.parts.rings.rings["alpha"].update(change)
+    w.parts.approval.heal()
+    w.work(3)
+    assert not w.attempts(made["envelope"]["job_id"]) and not w.places()

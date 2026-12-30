@@ -69,10 +69,12 @@ def test_a_caller_sees_no_name_of_who_runs_its_job(world):
 
     look()
     machine.work(entry, choice=entry["choice"] | {"copy": 9})
+    entry["result"]["evidence"]["container-log-of-m1-writer-1"] = "sha256:" + "0" * 64
     machine.report_result(entry)
     look()
     waiting = w.job(facts={})
     seen.append(json.dumps(w.status(waiting)))
+    assert not [s for s in seen if "container-log-of" in s] and any('"log"' in s for s in seen)
     for name in hidden:
         assert not [s for s in seen if f'"{name}"' in s or f"{name}:" in s], name
 

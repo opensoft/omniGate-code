@@ -80,7 +80,11 @@
       "required": ["machine", "setup", "escape", "qualified", "runtime", "state", "update_waits_since"],
       "properties": {
         "machine": {"$ref": "#/$defs/id"},
-        "setup": {"type": "object", "required": ["signed", "digest"], "properties": {"signed": {"type": "boolean"}, "digest": {"$ref": "#/$defs/digest"}}},
+        "setup": {
+          "type": "object",
+          "required": ["signed", "digest", "executors"],
+          "properties": {"signed": {"type": "boolean"}, "digest": {"$ref": "#/$defs/digest"}, "executors": {"type": "array", "items": {"$ref": "#/$defs/program"}}}
+        },
         "escape": {
           "type": "object",
           "required": ["level", "passed", "tested", "setup", "networks", "executors"],

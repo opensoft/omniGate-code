@@ -35,7 +35,8 @@ def redeem(svc, who, said):
     except Repeated as earlier:
         return earlier.answer
     facts = authority.gather(svc, row, machine, attempt["ring"], attempt["profile"], choice)
-    standing = confirmed(svc, attempt) if attempt["choice"] else None
+    # Before the sign-out is given, a "no" would only be old news by the time it counts.
+    standing = confirmed(svc, attempt) if attempt["signout"] == "given" else None
     answer = decide(svc, machine, body, nonce, choice, said["proof"], facts, standing)
     if isinstance(answer, Refuse):
         raise answer
@@ -123,7 +124,9 @@ def unfit(svc, rows, at, machine, attempt, choice, facts):
     """Why the choice itself does not fit, and which profile, worker or program is at fault."""
     worker = facts.worker
     wrong = authority.bound(machine, choice, facts.binding)
-    if worker["profile"] != attempt["profile"]:
+    if worker["profile"] is None:
+        wrong.append("the factory does not know this worker")
+    elif worker["profile"] != attempt["profile"]:
         wrong.append("the worker has another profile than the permit names")
     if not worker["approved"] or worker["expires"] <= at:
         wrong.append("the factory has not approved this worker for the command")
@@ -149,7 +152,7 @@ def standing(svc, rows, at, job, attempt, facts, shown):
     if facts.ring is None:
         return wrong
     wrong += authority.proven(svc, at, machine, job, facts)
-    if shown["lease"] != facts.lease["lease"]:
+    if shown.get("lease") != facts.lease["lease"]:
         wrong.append("the host proof names another lease")
     return wrong
 
@@ -173,7 +176,7 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
             wrong = unfit(svc, tx, tx.at, machine, attempt, choice, facts)
         if not wrong and facts.lease["profile"] != body["lease"]["profile"]:
             wrong = ["the lease has another profile than the permit"]
-        if not wrong and not place_stands(tx, attempt):
+        if not wrong and not closing.place_stands(tx, attempt):
             wrong = ["the place on the machine no longer stands"]
         if not wrong and attempt["signout"] == "given" and signout is False:
             wrong = ["the sign-out of the worker copy is not current"]
@@ -206,6 +209,10 @@ def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
     if count >= most:
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=["no choice is left"])
         return Refuse("no choice is left for this permit", do="stop")
+    if not closing.place_stands(tx, attempt):
+        why = "the place on the machine no longer stands"
+        tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=[why])
+        return Refuse(why, do="stop")
     outside = ["launches are frozen"] if tx.run["frozen"] else standing(svc, tx, tx.at, job, attempt, facts, shown)
     wrong = outside or unfit(svc, tx, tx.at, machine, attempt, choice, facts)
     counted = bool(wrong) and not outside
@@ -230,13 +237,6 @@ def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
     )
     tx.event("choice accepted", machine, *closing.key(attempt).values(), machine, choice=choice)
     return {"do": "ask again", "class": "waiting"}
-
-
-def place_stands(rows, attempt):
-    return rows.one(
-        "SELECT 1 FROM reservations WHERE job = %s AND number = %s AND machine = %s AND released IS NULL",
-        *closing.spot(attempt),
-    ) is not None
 
 
 def delivered(svc, tx, attempt, facts):
@@ -270,6 +270,9 @@ def signed_out(svc, message, answer):
         if attempt["signout"] == "asked":
             attempt = tx.set("attempts", closing.key(attempt), signout=state)
         tx.event("sign-out " + state, None, *closing.spot(attempt), why=answer.get("reason"))
+        if state == "given" and attempt["state"] == "closed":
+            # The factory may have confirmed the end before it signed the copy out.
+            closing.report_end(tx, *closing.spot(attempt), attempt["worker"], attempt["copy"], ":late")
         if state == "refused" and attempt["state"] != "closed":
             closing.turned_down(tx, attempt, "the factory refused the sign-out")
             if attempt["lists"] or attempt["proof"]:

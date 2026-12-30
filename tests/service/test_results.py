@@ -245,3 +245,15 @@ def test_a_start_is_reported_once(world):
     other, machine, entry = placed(w)
     machine.report_start(entry)
     assert attempt(w, other)["started"] is None and w.events("start without a release", other)
+
+
+def test_a_result_that_cannot_be_kept_is_refused_and_noted(world):
+    w = world()
+    job, machine, entry = running(w)
+    machine.work(entry)
+    entry["result"]["output"]["content"] = "a\0b"
+    said = machine.report_result(entry)
+    assert said["class"] == "refused" and "NUL" in said["reason"]
+    assert w.events("unusable request")[0]["who"] == machine.name and attempt(w, job)["state"] == "open"
+    del entry["result"]["output"]["content"]
+    assert machine.report_result(entry)["result"] == "waiting"

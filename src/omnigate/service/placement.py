@@ -1,13 +1,14 @@
 """Choose one machine, then store the attempt, its place and its permit in one change."""
 
-from . import authority, canonical, closing, moments, rules
+from . import authority, canonical, closing, isolation, moments, rules
 from .identity import sign
 from .ports import Refused, Silent, Stranger
 from .ports.pull import GUARANTEES, Pull
 
 NOT_USED = (
     "agent", "model", "provider", "key", "credential", "spending_limit", "sandbox",
-    "sandbox_recipe", "clearing_request", "temporary_host_record",
+    "sandbox_recipe", "clearing_request", "temporary_host_record", "runtime_capability_grant",
+    "persona", "behavioral_evidence", "procedure_releases", "context_decisions",
 )
 ADDED_LATER = ("worker", "worker_version", "worker_copy", "executor", "binding_revision", "sign_out")
 
@@ -41,7 +42,8 @@ def taken(rows, machine, worker, copy, but=None):
         return "another attempt has this worker copy"
     if rows.one("SELECT 1 FROM listed WHERE worker = %s AND copy = %s AND (proof IS NULL OR out)", worker, copy):
         return "a lost attempt still blocks this worker copy"
-    for other in rows.all("SELECT * FROM machines WHERE machine <> %s AND NOT out AND report IS NOT NULL", machine):
+    # A machine that lost its journal is out of service too, and may still hold the copy.
+    for other in rows.all("SELECT * FROM machines WHERE machine <> %s AND NOT taken_out AND report IS NOT NULL", machine):
         if any((c["worker"], c["copy"]) == (worker, copy) for c in other["report"]["copies"]):
             return "another machine reports this worker copy"
     return None
@@ -83,6 +85,8 @@ def ineligible(svc, rows, at, job, name, profile, facts):
     wrong += authority.approved(at, job, facts.approval) + authority.leased(at, name, facts.lease)
     if facts.ring is None:
         return [*wrong, "the ring is not known"], None
+    asked = job["request"]["record"]
+    wrong += authority.permitted(asked, facts.ring, isolation.data(asked["facts"], job["level"]))
     wrong += authority.proven(svc, at, name, job, facts)
     record = authority.as_attempt(svc, job, 0, name, profile, facts.approval)
     decision = rules.ask(
@@ -222,6 +226,10 @@ def launch(svc):
             spot = closing.spot(attempt)
             if attempt["state"] != "open" or attempt["launched"] or tx.run["frozen"] or tx.run["recovering"]:
                 continue
+            if tx.one("SELECT out FROM machines WHERE machine = %s", spot[2])["out"]:
+                wrong = "the machine is out of service"
+            elif not closing.place_stands(tx, attempt):
+                wrong = "the place on the machine no longer stands"
             if wrong:
                 note(tx, "not launched", spot, why=wrong)
                 continue

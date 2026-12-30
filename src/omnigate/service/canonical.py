@@ -19,9 +19,30 @@ def _no(name):
     raise Malformed(f"{name} is not a number")
 
 
+def _text(item):
+    """Refuse a character that not every reader can keep: NUL, or half of a pair."""
+    if isinstance(item, str):
+        if "\0" in item:
+            raise Malformed("a text holds a NUL character")
+        item.encode()
+    elif isinstance(item, dict):
+        for name, value in item.items():
+            _text(name)
+            _text(value)
+    elif isinstance(item, list):
+        for value in item:
+            _text(value)
+
+
 def read(raw):
     try:
-        return json.loads(raw, object_pairs_hook=_once, parse_constant=_no)
+        said = raw if isinstance(raw, str) else bytes(raw).decode()
+        found = json.loads(said, object_pairs_hook=_once, parse_constant=_no)
+        if "\\u" in said:
+            _text(found)  # only an escape can bring such a character in
+        return found
+    except Malformed:
+        raise
     except (ValueError, RecursionError) as fault:
         raise Malformed(str(fault)) from fault
 

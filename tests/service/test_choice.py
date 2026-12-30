@@ -119,6 +119,20 @@ def test_a_doubled_copy_is_usable_again(world, ending):
     assert m1.redeem(entry, m1.choose(entry, copy=1))["do"] == "ask again"
 
 
+@scenario("Two machines report one worker copy")
+def test_a_lost_journal_does_not_give_a_doubled_copy_away(world):
+    """Only the operator takes a machine out of service for this. The machine may still use the copy."""
+    w = world()
+    m1, m2 = w.machines["m1"], w.machines["m2"]
+    m2.copies = [*m2.copies, m1.copies[0]]
+    m2.health()
+    _, _, entry = ready(w)
+    assert m2.send_journal(lost=True)["class"] == "accepted"
+    refused(w, entry, m1.redeem(entry, m1.choose(entry, copy=1)), "another machine reports")
+    assert w.operator("out", machine="m2", why="checked by hand")[0] == 200
+    assert m1.redeem(entry, m1.choose(entry, copy=1))["do"] == "ask again"
+
+
 @scenario("One copy is chosen twice")
 def test_two_attempts_choose_one_copy_at_the_same_time(world):
     w = world(THREE)
@@ -166,11 +180,11 @@ def test_an_unlisted_executor_is_refused(world, program):
 
 
 @scenario("The executor was not tested on this machine")
-@pytest.mark.parametrize("where", ["escape", "profile"])
+@pytest.mark.parametrize("where", ["escape", "setup", "profile"])
 def test_a_listed_executor_without_a_test_is_refused(world, where):
     w = world({"executors": {"linux": [executor(), executor("second")]}})
     _, machine, entry = ready(w)
-    found = w.parts.evidence.machines[machine.name]["escape"] if where == "escape" else w.parts.factory.profiles["text-worker"]
+    found = w.parts.factory.profiles["text-worker"] if where == "profile" else w.parts.evidence.machines[machine.name][where]
     found["executors"] = [executor()]
     refused(w, entry, machine.redeem(entry, machine.choose(entry, executor=executor("second"))), "not tested")
     assert machine.redeem(entry, machine.choose(entry))["do"] == "ask again"
@@ -223,6 +237,33 @@ def test_a_refusal_with_another_cause_uses_up_no_choice(world):
         refused(w, entry, machine.redeem(entry, dict(choice)), "frozen")
     w.operator("unfreeze")
     assert machine.redeem(entry, dict(choice))["do"] == "ask again"
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"worker": "nobody"}, "not bound"), ({"copy": 99}, "not bound"), ("worker", "does not know this worker"),
+])
+def test_an_unknown_worker_or_copy_uses_up_a_choice(world, change, why):
+    w = world({"limits": {"choices": 1}})
+    job, machine, entry = ready(w)
+    choice = machine.choose(entry)
+    if change == "worker":
+        w.parts.factory.workers.clear()
+    else:
+        choice |= change
+    refused(w, entry, machine.redeem(entry, choice), why)
+    refused(w, entry, machine.redeem(entry, machine.choose(entry)), "no choice is left")
+    assert [c["counted"] for c in w.rows("SELECT * FROM choices")] == [True] and job
+
+
+def test_a_choice_for_a_place_that_is_gone_signs_nothing_out(world):
+    w = world()
+    job, machine, entry = ready(w)
+    w.operator("out", machine=machine.name, why="a check")
+    w.operator("back", machine=machine.name, nothing_runs=True, nothing_remains=True)
+    said = machine.redeem(entry)
+    assert said["do"] == "stop" and "place" in said["reason"]
+    w.work(2)
+    assert not w.parts.factory.calls["sign_out"] and not w.rows("SELECT * FROM taken") and job
 
 
 @scenario("A machine changes an accepted choice")
@@ -365,6 +406,24 @@ def test_a_late_sign_out_is_signed_in_once(world):
     w.work(3)
     assert not w.parts.factory.out and w.parts.factory.signed_in[job, 1] == 1
     assert machine.redeem(entry)["do"] == "stop" and not w.observer.releases
+
+
+@scenario("The factory answers too late")
+def test_a_sign_out_after_the_confirmed_end_is_signed_in_once(world):
+    """This factory confirms an end that it knows nothing about, and signs the copy out later."""
+    w = world()
+    job, machine, entry = ready(w)
+    factory = w.parts.factory
+    factory.sign_out = lambda body: {"state": "waits"}
+    machine.redeem(entry)
+    w.stop(job)
+    w.work(2)
+    assert factory.reports and not factory.out
+    factory.ended.clear()
+    del factory.sign_out
+    w.work(3)
+    assert not factory.out and factory.signed_in[job, 1] == 1 and not w.observer.releases
+    assert not w.rows("SELECT * FROM messages WHERE confirmed IS NULL AND part = 'factory'")
 
 
 @scenario("A difference is not on the list", "A listed exception applies")

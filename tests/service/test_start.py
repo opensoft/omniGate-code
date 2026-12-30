@@ -1,5 +1,6 @@
 """The service starts for a standalone test only, or it says which setting is wrong."""
 
+import psycopg
 import pytest
 
 from omnigate.service.settings import NotStarted, load
@@ -158,3 +159,12 @@ def test_a_refused_start_leaves_an_empty_database(world, server):
     w = world(start=False)
     refused(w, None, mode="real-work")
     assert tables(server, w.database) == []
+
+
+def test_a_run_table_in_another_schema_is_named(world):
+    w = world(start=False)
+    with psycopg.connect(w.server.dsn(w.database)) as conn:
+        conn.execute("CREATE SCHEMA other")
+        conn.execute("CREATE TABLE other.run (run text)")
+    with pytest.raises(NotStarted, match="database"):
+        w.start()

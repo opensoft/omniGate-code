@@ -2,6 +2,7 @@
 
 import threading
 
+import psycopg
 import pytest
 
 from omnigate.service.records.mark import Mark
@@ -16,6 +17,8 @@ def run(w):
 
 def test_the_files_survive_a_restart(tmp_path):
     mark = Mark(tmp_path / "s")
+    assert mark.key() is None
+    mark.make_key()
     mark.raise_to("run-1", 3)
     mark.move(7)
     key = mark.key().private_bytes_raw()
@@ -131,3 +134,55 @@ def test_a_mark_moves_before_an_answer_leaves(world):
     w = world()
     w.submit()
     assert w.service.mark.change == run(w)["change"]
+
+
+def test_nobody_acts_on_a_change_before_its_mark_has_moved(world):
+    """One thread is still writing the mark. Another reads the change and must wait for it."""
+    w = world()
+    store, gone, seen = w.service.store, threading.Event(), []
+    real = store.committed
+
+    def slow(run):
+        gone.set()
+        threading.Event().wait(0.3)
+        real(run)
+
+    store.committed = slow
+    writer = threading.Thread(target=w.submit)
+    writer.start()
+    assert gone.wait(10)
+    with store.read() as rows:
+        seen.append((rows.run["change"], w.service.mark.change))
+    writer.join()
+    store.committed = real
+    assert seen[0][0] <= seen[0][1]
+
+
+def test_a_missing_key_stops_the_start(world):
+    w = world()
+    w.service.close()
+    (w.folder / "state" / "signing.key").unlink()
+    with pytest.raises(NotStarted, match="signing key"):
+        w.start()
+
+
+@scenario("A test is given a key")
+def test_a_key_that_lies_there_before_the_first_start_is_not_used(world):
+    w = world(start=False)
+    (w.folder / "state").mkdir()
+    (w.folder / "state" / "signing.key").write_bytes(b"k" * 32)
+    w.start()
+    assert w.service.key.private_bytes_raw() != b"k" * 32
+
+
+def test_a_database_of_another_run_put_in_place_is_left_alone(world):
+    w, other = world(), world()
+    copy = other.backup()
+    w.server.restore(w.database, copy)
+    for _ in range(2):
+        assert w.submit()[0] in (500, 503)
+        w.work()
+    with psycopg.connect(w.server.dsn(w.database)) as conn:
+        found = conn.execute("SELECT run, recovery, recovering, (SELECT count(*) FROM jobs) FROM run").fetchone()
+    assert found == (other.issuer.run, 1, False, 0)
+    assert (w.service.mark.run, w.service.mark.recovery) == (w.issuer.run, 1)

@@ -110,3 +110,31 @@ def test_a_waiting_job_can_be_stopped(world):
     job = made["envelope"]["job_id"]
     assert w.stop(job)[1]["state"] == "stopped"
     assert decide(w, job, 1)[0] == 422
+
+
+@scenario("The Foundry owner decides a level")
+@pytest.mark.parametrize("name", list(FACTS))
+def test_level_one_places_a_job_whatever_was_missing(world, name):
+    w = world()
+    made = w.request(facts={k: v for k, v in FACTS.items() if k != name})
+    w.submit(made)
+    job = made["envelope"]["job_id"]
+    assert decide(w, job, 1)[0] == 200
+    w.work()
+    assert len(w.attempts(job)) == 1
+
+
+@pytest.mark.parametrize("name", ["data", "network"])
+def test_a_missing_fact_counts_as_the_strictest_of_level_one(world, name):
+    w = world()
+    if name == "data":
+        w.parts.rings.rings["alpha"]["mode"] = "community"
+    else:
+        for row in w.parts.evidence.machines.values():
+            row["escape"]["networks"] = ["none"]
+    made = w.request(facts={k: v for k, v in FACTS.items() if k != name})
+    w.submit(made)
+    job = made["envelope"]["job_id"]
+    decide(w, job, 1)
+    w.work(2)
+    assert not w.attempts(job)

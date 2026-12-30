@@ -154,7 +154,18 @@ class Store:
         """One unchanging view of the records."""
         with self.connection() as conn, conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            yield Rows(conn, conn.execute("SELECT * FROM run").fetchone())
+            run = conn.execute("SELECT * FROM run").fetchone()
+            if run["run"] != self.mark.run:
+                raise Restored
+            self.settle(run)
+            yield Rows(conn, run)
+
+    def settle(self, run):
+        """Whoever read a change may act on it, so its mark moves first."""
+        if run["change"] > (self.mark.change or 0):
+            with self.one:
+                if run["recovery"] == self.mark.recovery:
+                    self.mark.move(run["change"])
 
 
 def schema():

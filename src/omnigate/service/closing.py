@@ -28,6 +28,12 @@ def unused(tx, attempt):
     return redeemed(tx, attempt) is None and attempt["recovery"] == tx.run["recovery"]
 
 
+def place_stands(rows, attempt):
+    return rows.one(
+        "SELECT 1 FROM reservations WHERE job = %s AND number = %s AND machine = %s AND released IS NULL", *spot(attempt)
+    ) is not None
+
+
 def hold(svc, tx, attempt, why, quiet=False):
     """The outcome is uncertain. The alert goes out at once and is repeated later.
 

@@ -75,7 +75,10 @@ class Service:
             why = start.restored(self.store, self.mark)
             if why:
                 log.warning("recovery: %s", why)
-                start.recover(self.store, self.mark, self.clock, why)
+                try:
+                    start.recover(self.store, self.mark, self.clock, why)
+                except start.Foreign:
+                    log.error("the database belongs to another test run, so nothing goes on")
 
     def recover(self, why):
         return start.recover(self.store, self.mark, self.clock, why)

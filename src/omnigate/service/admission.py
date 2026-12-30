@@ -1,12 +1,24 @@
 """Take a request in, or refuse it before anything is reserved."""
 
+import logging
+import re
+
 from . import authority, canonical, isolation
 from .answers import Again, Conflict, Forbid, Refuse, Unknown
 from .formats import problem, schema
 from .ports import Refused, Silent, Stranger
 
+log = logging.getLogger(__name__)
 REQUEST = "provisional.omnigate.request.1"
 JOB = "fixed-command"
+NOT_COVERED = "no current approval covers this request"
+# Words that ask for something this version does not offer, wherever the envelope has them.
+NEEDS = {
+    "accelerator", "agent", "copy", "credential", "data_location", "device", "executor", "gpu", "hardware", "host",
+    "key", "launcher", "location", "lookup", "machine", "maintenance", "model", "node", "outside_change", "persona",
+    "priority", "provider", "residency", "sandbox", "secret", "temporary_host_record", "urgency", "worker", "worker_copy",
+}
+ENDINGS = re.compile(r"(_(ids?|refs?|references?|names?))+$")
 RING_NAMES = {"ring", "rings", "ring_id", "ring_ids", "omnigate_ring"}
 
 
@@ -22,10 +34,32 @@ def unsupported(said):
             found += [".".join([*path, name]) for name in fault.instance]
         elif fault.validator == "const":
             found.append(f"{'.'.join(path)}={fault.instance}")
-    kind = said.get("envelope", {}).get("job_type") if isinstance(said.get("envelope"), dict) else None
+    envelope = said.get("envelope") if isinstance(said.get("envelope"), dict) else {}
+    kind = envelope.get("job_type")
     if kind is not None and kind != JOB:
         found.append(f"envelope.job_type={kind}")
-    return sorted(set(found))
+    if envelope.get("cross_layer_requirements"):
+        found.append("envelope.cross_layer_requirements")
+    asked = envelope.get("worker_requirements")
+    for name in (asked.get("capability_ids") if isinstance(asked, dict) else None) or []:
+        if name != JOB:
+            found.append(f"envelope.worker_requirements.capability_ids={name}")
+    return sorted({*found, *needs(envelope, "envelope")})
+
+
+def needs(item, path):
+    """Every name in the envelope that asks for something else, however it is written."""
+    if isinstance(item, list):
+        return [name for value in item for name in needs(value, path)]
+    if not isinstance(item, dict):
+        return []
+    found = []
+    for name, value in item.items():
+        word = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower().replace("-", "_").replace(" ", "_")
+        word = ENDINGS.sub("", word)
+        here = f"{path}.{name}"
+        found += [here] if {word, word.removesuffix("s")} & NEEDS else needs(value, here)
+    return found
 
 
 def misplaced_ring(item):
@@ -55,6 +89,8 @@ def content(said):
         raise Refuse("the request has the wrong form", field=wrong[0])
     if record["order"]["command"] != record["command"]:
         raise Refuse("the work order names another command")
+    if record["facts"].get("network") == "none" and record["order"]["addresses"]:
+        raise Refuse("the work order names addresses, and the facts say that the job uses no network")
     inputs = said.get("inputs", {})
     if {name: canonical.digest(text) for name, text in inputs.items()} != record.get("inputs", {}):
         raise Refuse("the input does not have the digests that the record names")
@@ -74,17 +110,15 @@ def ring(svc, said, digest):
         if not (found and selected(svc, name)):
             raise Refuse("the job names no usable ring: no machine has selected it")
         data = record["facts"].get("data")
-        if record["source"] != found["source"]:
-            raise Refuse("the ring does not permit this source")
-        if record["work"] != found["work_class"]:
-            raise Refuse("the ring does not permit this kind of work")
-        if (data == "private" and found["mode"] != "private") or (data == "released" and found["data"] == "public"):
-            raise Refuse("the data of this job is not released for the ring")
+        wrong = authority.permitted(record, found, data)
+        if wrong:
+            raise Refuse(wrong[0])
         release = svc.rings.release(said["envelope"]["job_id"], digest, data, record["source"], name)
         if data is not None and not release["passed"]:
             raise Refuse("the data of this job is not released for the ring")
     except (Silent, Stranger, Refused) as fault:
-        raise Again(f"the ring cannot be checked now ({fault})") from fault
+        log.info("ring %s: %s", name, fault)
+        raise Again("the ring cannot be checked now") from fault
 
 
 def selected(svc, ring):
@@ -115,7 +149,7 @@ def submit(svc, who, said):
     try:
         content(said)
         covered = canonical.digest({"envelope": said["envelope"], "record": said["record"]})
-        approval = approval_of(svc, said["envelope"]["job_id"], covered)
+        approval = approval_of(svc, who, said["envelope"], covered)
         known = seen(svc, who, said["envelope"]["job_id"], covered, approval)
         if known is None:
             ring(svc, said, covered)
@@ -150,21 +184,27 @@ def known_receipt(rows, scope, operation, digest):
 def keep(svc, who, operation, digest, answer):
     """A refusal is a receipt too. A second look at the same request changes nothing."""
     with svc.store.change() as tx:
-        tx.event("submission refused", who["name"], operation=operation, answer=answer.body)
+        tx.event("submission refused", who["name"], operation=operation, answer=answer.body, why=answer.why)
         if known_receipt(tx, who["scope"], operation, digest) is None:
             tx.add("receipts", scope=who["scope"], operation=operation, digest=digest, answer=answer.body)
 
 
-def approval_of(svc, job, covered):
+def approval_of(svc, who, envelope, covered):
+    """The approval. A caller gets one text for every fault, or it would learn which jobs have one."""
     try:
-        approval = svc.approval.approval(job)
+        approval = svc.approval.approval(envelope["job_id"])
     except Refused as fault:
-        raise Refuse("no approval covers this job") from fault
+        wrong = [f"the approval service says: {fault}"]
     except (Silent, Stranger) as fault:
-        raise Again(f"the approval cannot be checked now ({fault})") from fault
-    wrong = authority.approved(svc.clock.now(), {"digest": covered}, approval)
+        log.info("approval: %s", fault)
+        raise Again("the approval cannot be checked now") from fault
+    else:
+        askers = (who["name"], envelope["issuer_principal_ref"]["principal_id"])
+        wrong = authority.approved(svc.clock.now(), {"digest": covered}, approval, *askers)
     if wrong:
-        raise Refuse(wrong[0])
+        answer = Refuse(NOT_COVERED)
+        answer.why = wrong[0]
+        raise answer
     return approval
 
 
@@ -233,6 +273,8 @@ def claimed(svc, message, answer):
         if answer["held"] is True:
             tx.set("jobs", {"job": job["job"]}, claimed=True)
             tx.event("claim held", job=job["job"])
+            if job["ended"]:  # it ended while the answer was on its way
+                tx.send("approval", "record", job["job"], {"job": job["job"], "outcome": job["ended"]}, job["job"])
         elif not job["ended"]:
             tx.set("jobs", {"job": job["job"]}, ended="claimed elsewhere", waits=None)
             tx.event("claim refused", job=job["job"])

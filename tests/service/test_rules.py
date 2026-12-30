@@ -42,7 +42,7 @@ def test_two_reservations_with_different_owners_hold_in_one_transaction(world):
     w = world(plan)
     made = w.request()
     w.approve(made)
-    job = {"job": made["envelope"]["job_id"], "request": made, "digest": "", "ring": "alpha"}
+    job = {"job": made["envelope"]["job_id"], "request": made, "digest": "", "ring": "alpha", "level": 1}
 
     def reserve(tx, machine, turn="first"):
         facts = authority.gather(w.service, job, machine, "alpha", "text-worker")

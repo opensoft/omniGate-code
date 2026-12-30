@@ -2,7 +2,8 @@
 
 import pytest
 
-from omnigate.service import moments
+from omnigate.service import authority, moments
+from omnigate.service.identity import sign
 from testkit.machine import Lost
 from testkit.world import executor
 
@@ -52,6 +53,9 @@ ENDS = {
     "selection": lambda w, m, c: w.parts.rings.machines[m]["plan"].update(selected={}),
     "work": lambda w, m, c: w.parts.rings.machines[m].update(work=False),
     "source": lambda w, m, c: w.parts.rings.rings["alpha"].update(source="another"),
+    "kind of work": lambda w, m, c: w.parts.rings.rings["alpha"].update(work_class="storage"),
+    "data class": lambda w, m, c: w.parts.rings.rings["alpha"].update(data="public"),
+    "owner's stop": lambda w, m, c: w.parts.rings.machines[m]["controls"].update(alpha={"action": "stop", "until": "2026-01-05T10:00:00Z"}),
     "data": lambda w, m, c: w.parts.rings.unreleased.update(w.requests),
     "lease": lambda w, m, c: w.parts.enrollment.leases[m].update(current=False),
     "lease time": lambda w, m, c: w.parts.enrollment.leases[m].update(expires=PAST),
@@ -270,3 +274,34 @@ def test_an_unproven_sign_out_means_ask_again(world):
     w.parts.factory.fail("confirm", "silent")
     assert machine.redeem(entry)["do"] == "ask again"
     assert machine.redeem(entry)["do"] == "start"
+
+
+def test_a_genuine_proof_without_a_lease_is_refused_and_recorded(world):
+    w = world()
+    job, machine, entry = signed_out(w)
+    proof = machine.proof(entry["permit"], entry["nonce"])
+    shown = {k: v for k, v in proof.items() if k not in ("lease", "signature")}
+    said = fails(w, job, machine, entry, proof=shown | {"signature": sign(machine.identity.key, shown)})
+    assert "lease" in said["reason"]
+
+
+def test_a_sign_out_that_arrives_during_the_redemption_is_no_stop(world):
+    """The factory said no a moment ago, and its yes is stored before the redemption is decided."""
+    w = world()
+    job = w.job()
+    machine = w.holder(job)
+    entry = machine.take()
+    assert machine.redeem(entry)["do"] == "ask again"
+    gather = authority.gather
+
+    def meanwhile(*args):
+        facts = gather(*args)
+        w.work()
+        return facts
+
+    authority.gather = meanwhile
+    try:
+        assert machine.redeem(entry)["do"] == "ask again"
+    finally:
+        authority.gather = gather
+    assert w.attempts(job)[0]["signout"] == "given" and machine.redeem(entry)["do"] == "start"

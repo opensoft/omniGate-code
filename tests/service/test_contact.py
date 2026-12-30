@@ -116,3 +116,14 @@ def test_a_machine_out_of_service_makes_contact(world):
     third, fourth = w.job(), w.job()
     assert machine.name in {w.attempts(j)[0]["machine"] for j in (third, fourth)}
     assert w.attempts(job)[0]["state"] == "held"
+
+
+@pytest.mark.parametrize("action", ["pause", "stop"])
+@pytest.mark.parametrize("withdrawn", [True, False])
+def test_the_owners_pause_does_not_hide_that_authority_has_ended(world, action, withdrawn):
+    w = world()
+    job, machine, _ = running(w)
+    w.parts.rings.machines[machine.name]["controls"]["alpha"] = {"action": action, "until": "2026-01-06T00:00:00Z"}
+    if withdrawn:
+        w.parts.rings.unreleased.add(job)
+    assert told(machine, job)["do"] == ("go on" if action == "pause" and not withdrawn else "stop")

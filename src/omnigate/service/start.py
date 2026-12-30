@@ -13,6 +13,10 @@ WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LI
 """
 
 
+class Foreign(Exception):
+    """The database in place belongs to another test run. Nothing is written to it."""
+
+
 def identities(parts):
     """Each part named in the settings proves that it belongs to this test run."""
     for setting, part in parts:
@@ -35,17 +39,20 @@ def database(settings, store, mark):
                 found = conn.execute("SELECT * FROM run").fetchone() if "run" in tables else None
                 if found is None or found.get("run") != settings.run:
                     raise NotStarted("database", "it holds records that do not belong to this test run")
-    except psycopg.errors.UndefinedColumn as fault:
+    except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable) as fault:
         raise NotStarted("database", "it holds records that do not belong to this test run") from fault
     except psycopg.OperationalError as fault:
         raise NotStarted("database", "it cannot be reached") from fault
     if tables and mark.recovery is None:
         raise NotStarted("state", "the recovery number of these records is missing")
+    if mark.recovery is not None and mark.key() is None:
+        raise NotStarted("state", "the signing key of this test run is missing")
     try:
         store.alone()
     except Busy as fault:
         raise NotStarted("database", "another service already uses it") from fault
     if mark.recovery is None:
+        mark.make_key()
         mark.raise_to(settings.run, 1)
         mark.move(0)
     if not tables:
@@ -79,8 +86,10 @@ def recover(store, mark, clock, why):
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(%s)", [ONE_CHANGE])
             run = conn.execute("SELECT * FROM run").fetchone()
+            if run["run"] != mark.run:
+                raise Foreign
             number = max(run["recovery"], mark.recovery) + 1
-            mark.raise_to(run["run"], number)
+            mark.raise_to(mark.run, number)
             done = conn.execute(
                 "UPDATE run SET change = change + 1, recovery = %s, recovering = true, "
                 "compared = false, recovered = change + 1 RETURNING change",

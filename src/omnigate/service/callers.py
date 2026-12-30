@@ -61,12 +61,15 @@ def evidence(svc, who, said):
     with svc.store.read() as rows:
         job = visible(rows, who, said["job"])
         found = rows.all("SELECT * FROM results WHERE job = %s ORDER BY id", job["job"])
+        # The machine makes up its own names. Only those that the job asked for are shown.
+        asked = set(job["request"]["record"].get("evidence", [])) if job["request"] else set()
         return {
             "class": "accepted", "job": job["job"],
             "results": [
                 {
                     "attempt": r["number"], "at": r["at"], "state": r["state"], "why": r["reason"], "digest": r["digest"],
-                    "output": r["body"]["output"]["digest"], "exit": r["body"]["exit"], "evidence": r["body"]["evidence"],
+                    "output": r["body"]["output"]["digest"], "exit": r["body"]["exit"],
+                    "evidence": {k: v for k, v in r["body"]["evidence"].items() if k in asked},
                     "used": r["body"]["used"], "not_measured": r["missing"],
                 }
                 for r in found
@@ -90,6 +93,6 @@ def capabilities(svc, who, said):
         "class": "accepted", "mode": MODE,
         "operations": ["submit", "status", "stop", "evidence", "receipt", "capabilities"],
         "versions": {"request": ["provisional.omnigate.request.1"], "record": ["provisional.omnigate.job-record.1"]},
-        "jobs": ["fixed-command"], "classes": ["standard"], "levels": [1],
+        "jobs": ["fixed-command"], "capability_ids": ["fixed-command"], "classes": ["standard"], "levels": [1],
         "limits": {k: limits[k] for k in ("offline_minutes", "run_seconds")},
     }
