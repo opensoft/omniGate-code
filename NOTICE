@@ -1,0 +1,9 @@
+omniGate-code includes the offline ring rules, their made-up examples, both
+readers and their tests from opensoft/openXfoundry-code at
+7a278cf3552b588c64d8ed2d4e0b3e1d2c24fd68. That copy came from
+opensoft/openXfactory at d253f975eff0051904fdbc9b010bcc3cc2af126d.
+Distributed under the Apache License, Version 2.0. See LICENSE and
+provenance.json for source paths, original digests and modified files.
+The files under src/omnigate/rings are unchanged. In the tests, the import
+names, paths and the command were adapted to this package. The workflow
+was adapted in the same way.
