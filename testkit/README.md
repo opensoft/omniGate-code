@@ -4,10 +4,12 @@ Install the package as the [main README](../README.md) says. Then run this in th
 holds `testkit`:
 
 ```sh
-python -m testkit.rings --result > result.json
+python -m testkit.rings --result > ../result.json
 ```
 
-It checks every example with both readers. Then it builds each deliberately broken version in
+Write the file outside the checkout, because a new file in it counts as a change.
+
+The kit checks every example with both readers. Then it builds each deliberately broken version in
 a temporary folder and checks that its example fails. Exit code 0 means that all of it passed.
 
 ## Broken versions
@@ -41,11 +43,12 @@ its entry in the index. `omnigate-rings --all` fails then, because it expects 90
 ## The release record
 
 ```sh
-python -m testkit.rings --record > record.json
+python -m testkit.rings --record > ../record.json
 ```
 
 The format is `omnigate.release-record.1`. It names the commit, so it is written after the
-commit and published beside it. It needs git and a checkout without changes.
+commit and published beside it. It needs git and a checkout without changes, so this file too
+belongs outside the checkout.
 
 `tree_sha256` is the digest that the pins of an assembly root use (`sorted-ls-tree-r-v1`).
 `package_sha256` covers the files that run. This gives the same value in a clean checkout:
