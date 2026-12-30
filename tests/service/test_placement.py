@@ -213,6 +213,7 @@ def test_a_missing_ring_requirement_excludes_a_machine(world, change):
     lambda w: lease(w).update(current=False), lambda w: lease(w).update(expires="2026-01-05T10:00:00Z"),
     lambda w: lease(w).update(machine="m2"), lambda w: w.parts.enrollment.leases.pop("m1"),
     lambda w: evidence(w)["setup"].update(signed=False), lambda w: evidence(w)["setup"].update(digest="sha256:" + "0" * 64),
+    lambda w: evidence(w)["setup"].update(executors=[]), lambda w: evidence(w)["setup"].pop("executors"),
     lambda w: evidence(w)["escape"].update(passed=False), lambda w: evidence(w)["escape"].update(level=2),
     lambda w: evidence(w)["escape"].update(networks=["approved"]), lambda w: evidence(w)["escape"].update(executors=[]),
     lambda w: evidence(w)["escape"].update(tested="2026-02-01T00:00:00Z"), lambda w: evidence(w).update(machine="m2"),
