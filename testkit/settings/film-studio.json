@@ -1,0 +1,86 @@
+{
+ "about": "Two kinds of machine with two owners and two rings.",
+ "rings": {
+  "render": {
+   "source": "source-render",
+   "tenant": "tenant-render",
+   "mode": "private",
+   "data": "released"
+  },
+  "sound": {
+   "source": "source-sound",
+   "tenant": "tenant-sound",
+   "mode": "private",
+   "data": "released"
+  }
+ },
+ "skill": "cut-scene",
+ "profiles": {
+  "cutter": [
+   "cut-scene",
+   "join-scenes"
+  ]
+ },
+ "executors": {
+  "mac": [
+   {
+    "name": "studio-bot",
+    "version": "7",
+    "digest": "sha256:c0e64c8a4c010811c8ff987ef97607a75b1eb7267b78ab70e42ef6ab19b1c622"
+   }
+  ],
+  "linux": [
+   {
+    "name": "open-bot",
+    "version": "1",
+    "digest": "sha256:84ffb11fd625a92b41d45f1a5f73424c5cb46e67d7273dd22fa9f459deb38bd7"
+   }
+  ]
+ },
+ "machines": {
+  "edit-suite": {
+   "kind": "mac",
+   "slots": 3,
+   "rings": [
+    "render"
+   ],
+   "copies": [
+    [
+     "editor",
+     1
+    ],
+    [
+     "editor",
+     2
+    ]
+   ],
+   "owner": "mira"
+  },
+  "render-node": {
+   "kind": "linux",
+   "slots": 4,
+   "rings": [
+    "render",
+    "sound"
+   ],
+   "copies": [
+    [
+     "editor",
+     3
+    ],
+    [
+     "editor",
+     4
+    ]
+   ],
+   "owner": "noor"
+  }
+ },
+ "workers": {
+  "editor": "cutter"
+ },
+ "limits": {
+  "offline_minutes": 45,
+  "permit_seconds": 600
+ }
+}

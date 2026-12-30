@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:caller",
+  "description": "PROVISIONAL. What a caller sends, except a submission.",
+  "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 1,
+  "$defs": {
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "job": {"type": "object", "additionalProperties": false, "required": ["job"], "properties": {"job": {"$ref": "#/$defs/long"}}}
+  },
+  "properties": {
+    "status": {"$ref": "#/$defs/job"}, "stop": {"$ref": "#/$defs/job"}, "evidence": {"$ref": "#/$defs/job"},
+    "receipt": {"type": "object", "additionalProperties": false, "required": ["operation"], "properties": {"operation": {"$ref": "#/$defs/long"}}},
+    "capabilities": {"type": "object", "maxProperties": 0}
+  }
+}

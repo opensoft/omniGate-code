@@ -1,0 +1,77 @@
+"""What the service keeps outside the database and its backups.
+
+Three files: the recovery number with the test run, the mark with the number of the last
+change, and the signing key. A database that is older than the mark was restored.
+"""
+
+import json
+import os
+from pathlib import Path
+from threading import Lock
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+
+def write(path, raw):
+    """Replace a file in one step, so that a crash leaves the old one or the new one."""
+    part = path.with_name(path.name + ".part")
+    handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(handle, raw)
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+    os.replace(part, path)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+def read(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+class Mark:
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self.lock = Lock()
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        saved = read(self.folder / "recovery.json")
+        found = json.loads(saved) if saved else {}
+        self.run = found.get("run")
+        self.recovery = found.get("recovery")
+        saved = read(self.folder / "mark.json")
+        self.change = json.loads(saved)["change"] if saved else None
+
+    def raise_to(self, run, recovery):
+        write(self.folder / "recovery.json", json.dumps({"run": run, "recovery": recovery}).encode())
+        self.run, self.recovery = run, recovery
+
+    def move(self, change):
+        """Forward only. Two changes may arrive here in the wrong order."""
+        with self.lock:
+            if self.change is None or change > self.change:
+                self._put(change)
+
+    def restart(self, change):
+        """After a recovery the numbers go on from the restored database."""
+        with self.lock:
+            self._put(change)
+
+    def _put(self, change):
+        write(self.folder / "mark.json", json.dumps({"change": change}).encode())
+        self.change = change
+
+    def make_key(self):
+        """At the first start only. A file that already lies here was supplied, so it is replaced."""
+        write(self.folder / "signing.key", Ed25519PrivateKey.generate().private_bytes_raw())
+
+    def key(self):
+        """The signing key of this test run. None when it is missing or damaged."""
+        raw = read(self.folder / "signing.key")
+        return Ed25519PrivateKey.from_private_bytes(raw) if raw and len(raw) == 32 else None

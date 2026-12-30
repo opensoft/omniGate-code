@@ -1,0 +1,4 @@
+# The service and its tests. The ring rules need only requirements.txt.
+-r requirements.txt
+cryptography>=51,<52
+psycopg[binary]>=3.3.11,<4
