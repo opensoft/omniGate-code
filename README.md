@@ -71,7 +71,7 @@ python -m pip install --no-index --no-build-isolation --no-deps .
 python -m pytest -q tests
 omnigate-rings --all --compare
 omnigate-rings --case C05 --compare
-python -m testkit.rings --result result.json
+python -m testkit.rings --result > result.json
 ```
 
 The full comparison covers 40 families, 90 variants and 144 steps, and must

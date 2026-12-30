@@ -22,13 +22,15 @@ def result():
 
 
 def test_the_result_names_every_example_and_its_digests(result):
-    assert result["status"] == "passed" and result["format"] == kit.RESULT
+    assert result["status"] == "passed"
+    assert result["format"] == kit.RESULT
     assert result["tests"] == {"group": "ring-rules", "collected": 90, "passed": 90, "failed": 0}
     assert len({row["id"].split("/")[0] for row in result["checks"]}) == 40
     assert {row["id"] for row in result["checks"]} == set(INDEX)
     for row in result["checks"]:
         assert row["readers"] == {"python": "passed", "javascript": "passed"}
-        assert [row["input_sha256"], row["expected_sha256"]] == [INDEX[row["id"]][k] for k in ("input_sha256", "expected_sha256")]
+        assert row["input_sha256"] == INDEX[row["id"]]["input_sha256"]
+        assert row["expected_sha256"] == INDEX[row["id"]]["expected_sha256"]
 
 
 def test_every_broken_version_is_noticed_and_has_its_own_digest(result):
@@ -45,7 +47,8 @@ def test_a_broken_version_that_nobody_notices_fails_the_result(monkeypatch):
     harmless = kit.Broken("changes nothing", "rings/availability.py", "if any(x + y > z for", "if any(x + y > z  for", "python", "C05/constrain")
     monkeypatch.setattr(kit, "BROKEN", {"harmless": harmless})
     found = kit.result()
-    assert found["tests"]["failed"] == 0 and not found["broken_versions"][0]["noticed"]
+    assert found["tests"]["failed"] == 0
+    assert not found["broken_versions"][0]["noticed"]
     assert found["status"] == "failed"
 
 
@@ -74,9 +77,13 @@ def test_a_changed_or_dropped_example_does_not_pass_unseen(dropped, monkeypatch,
     monkeypatch.setattr(kit, "BROKEN", {})
     found = kit.result()
     if dropped:  # the shared minimum list is outside the release and still names it
-        assert "R12/transfer" not in {row["id"] for row in found["checks"]} and len(found["checks"]) == 89
+        assert "R12/transfer" not in {row["id"] for row in found["checks"]}
+        assert len(found["checks"]) == 89
+        with pytest.raises(kit.ring_rules.Difference, match="coverage mismatch"):
+            kit.ring_rules.evaluate(both=False)
     else:
-        assert found["status"] == "failed" and found["why"] == "digest"
+        assert found["status"] == "failed"
+        assert found["why"] == "digest"
 
 
 def test_the_digest_can_be_checked_without_the_kit(result):
@@ -91,7 +98,8 @@ def test_the_record_names_the_commit_the_cases_and_the_broken_versions(monkeypat
     answers = {"rev-parse": "c" * 40 + "\n", "status": "", "ls-tree": "100644 blob b\tb\0" + "100644 blob a\ta\0"}
     monkeypatch.setattr(kit, "git", lambda *words: answers[words[0]])
     made = kit.record()
-    assert made["commit"] == "c" * 40 and made["offers_service"] is False
+    assert made["commit"] == "c" * 40
+    assert made["offers_service"] is False
     assert made["tree_sha256"] == kit.sha256(b"100644 blob a\ta\n100644 blob b\tb\n").hexdigest()
     [group] = made["groups"]
     assert {case["id"] for case in group["cases"]} == set(INDEX)
@@ -99,6 +107,14 @@ def test_the_record_names_the_commit_the_cases_and_the_broken_versions(monkeypat
     answers["status"] = " M README.md\n"
     with pytest.raises(SystemExit, match="unchanged git checkout"):
         kit.record()
+
+
+def test_the_command_prints_what_it_found(result, monkeypatch, capsys):
+    for status, code in (("passed", 0), ("failed", 1)):
+        monkeypatch.setattr(kit, "result", lambda: result | {"status": status})
+        monkeypatch.setattr("sys.argv", ["testkit.rings", "--result"])
+        assert kit.main() == code
+        assert json.loads(capsys.readouterr().out)["status"] == status
 
 
 def test_the_changes_describe_this_version():

@@ -1,9 +1,9 @@
 """Test one version of the ring rules and say exactly what was tested.
 
-`python -m testkit.rings --result FILE` checks every example with both readers, checks
-that each deliberately broken version is noticed, and writes one result file.
-`python -m testkit.rings --record FILE` writes the release record. It needs git and an
-unchanged checkout. `testkit/README.md` describes both files.
+`python -m testkit.rings --result` checks every example with both readers, checks that
+each deliberately broken version is noticed, and prints the result.
+`python -m testkit.rings --record` prints the release record. It needs git and an
+unchanged checkout. `testkit/README.md` describes both.
 """
 
 import argparse
@@ -88,10 +88,10 @@ def cases():
     ]
 
 
-def check():
-    """The outcome of every example in both readers. `collect` compares the digests."""
+def check(family=None):
+    """The outcome of the examples in both readers. `collect` compares the digests."""
     found = {}
-    for sample, expected in ring_rules.collect():
+    for sample, expected in ring_rules.collect(family):
         readers = {}
         for name, read in READERS.items():
             try:
@@ -103,6 +103,7 @@ def check():
     return [
         case | {"status": "passed" if set(found[case["id"]].values()) == {"passed"} else "failed", "readers": found[case["id"]]}
         for case in cases()
+        if case["id"] in found
     ]
 
 
@@ -117,7 +118,7 @@ def broken(name):
             raise SystemExit(f"The broken version {name} no longer fits this release")
         (copy / fault.file).write_text(text.replace(fault.old, fault.new))
         said = subprocess.run(
-            [sys.executable, "-m", "testkit.rings", "--cases"],
+            [sys.executable, "-m", "testkit.rings", "--family", fault.case.split("/")[0]],
             env=os.environ | {"PYTHONPATH": os.pathsep.join([folder, str(ROOT)]), "PYTHONDONTWRITEBYTECODE": "1"},
             cwd=folder,
             capture_output=True,
@@ -201,7 +202,7 @@ def record():
         "tree_sha256": sha256(b"".join(line + b"\n" for line in lines)).hexdigest(),
         **tested(),
         "changes": "CHANGELOG.md",
-        "test_kit": "python -m testkit.rings --result FILE",
+        "test_kit": "python -m testkit.rings --result",
         "result_format": RESULT,
         "groups": [{"name": GROUP, "cases": cases(), "broken_versions": faults}],
     }
@@ -210,18 +211,16 @@ def record():
 def main():
     parser = argparse.ArgumentParser(prog="python -m testkit.rings", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--result", metavar="FILE", help="run all tests and write the result")
-    what.add_argument("--record", metavar="FILE", help="write the release record")
-    what.add_argument("--cases", action="store_true", help="print the outcome of the examples only")
+    what.add_argument("--result", action="store_true", help="run all tests and print the result")
+    what.add_argument("--record", action="store_true", help="print the release record")
+    what.add_argument("--family", help="print the outcome of one family of examples, e.g. C05")
     given = parser.parse_args()
-    if given.cases:
-        rows = check()
-        print(json.dumps({"checks": rows}))
-        return 0 if all(row["status"] == "passed" for row in rows) else 1
-    made = result() if given.result else record()
-    Path(given.result or given.record).write_text(json.dumps(made, indent=1) + "\n")
-    print(json.dumps({k: v for k, v in made.items() if k not in ("checks", "groups")}, indent=1))
-    return 0 if made.get("status", "passed") == "passed" else 1
+    if given.family:
+        made = {"checks": check(given.family)}
+    else:
+        made = result() if given.result else record()
+    print(json.dumps(made, indent=1))
+    return 1 if made.get("status") == "failed" else 0
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ Install the package as the [main README](../README.md) says. Then run this in th
 holds `testkit`:
 
 ```sh
-python -m testkit.rings --result result.json
+python -m testkit.rings --result > result.json
 ```
 
 It checks every example with both readers. Then it builds each deliberately broken version in
@@ -35,12 +35,13 @@ The format is `omnigate.ring-rules-result.1`.
 
 The result does not judge itself against the shared minimum list. That list is kept outside
 the release, so that a release cannot lower its own bar. Compare its examples and digests with
-`checks`.
+`checks`. This matters: `status` stays `passed` when somebody removes an example together with
+its entry in the index. `omnigate-rings --all` fails then, because it expects 90 examples.
 
 ## The release record
 
 ```sh
-python -m testkit.rings --record record.json
+python -m testkit.rings --record > record.json
 ```
 
 The format is `omnigate.release-record.1`. It names the commit, so it is written after the
