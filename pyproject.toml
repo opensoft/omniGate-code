@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnigate"
-version = "0.1.0.dev1"
+version = "0.0.1"
 description = "omniGate's ring rules, evaluated offline"
 readme = "README.md"
 license = "Apache-2.0"
@@ -25,3 +25,7 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
 "omnigate.rings" = ["read.mjs", "data/*.json", "data/schemas/*.json", "data/cases/*.json", "data/cases/*/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

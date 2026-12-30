@@ -30,8 +30,10 @@ Topic: `xf-project-omnigate`.
 
 omniGate decides which worker and machine run an approved job. The **ring
 rules** are the part that decides whether a machine in a shared group may take
-a job. This package evaluates them offline, on made-up examples. The omniGate
-service does not exist yet.
+a job. This package evaluates them offline, on made-up examples. This version
+does not contain the omniGate service.
+
+[CHANGELOG.md](CHANGELOG.md) lists what each release changes.
 
 ### Use them from another component
 
@@ -69,12 +71,17 @@ python -m pip install --no-index --no-build-isolation --no-deps .
 python -m pytest -q tests
 omnigate-rings --all --compare
 omnigate-rings --case C05 --compare
+python -m testkit.rings --result result.json
 ```
 
 The full comparison covers 40 families, 90 variants and 144 steps, and must
 report zero differences. A refused job can be a correct result. Exit code 0
 means that the evaluation worked, 1 means that the readers or an example
 disagree, and 2 means that the input or a reader could not be used.
+
+The last command is the [test kit](testkit/README.md). It also checks that two
+deliberately broken versions are noticed, and writes a result with the digest of
+everything it tested.
 
 A [report](src/omnigate/rings/data/schemas/report.json) includes internal
 counters. Use only made-up data, and never show a report to several users.
