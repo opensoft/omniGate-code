@@ -186,8 +186,6 @@ def recorded(svc, message, answer):
 
 def used(svc, message, answer):
     """The owning domain has decided about the use of the outcome."""
-    if not isinstance(answer["approved"], bool):
-        return False
     with svc.store.change() as tx:
         tx.set("jobs", {"job": message["job"]}, used=answer["approved"])
         tx.event("use decided", job=message["job"], approved=answer["approved"])

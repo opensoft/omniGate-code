@@ -129,7 +129,9 @@ def free(tx, job, number):
     if attempt["closed"] == "never started" or attempt["clean"] or checked_since(tx, attempt):
         tx.set("taken", key(attempt), freed=tx.number)
         tx.event("worker copy free", None, *spot(attempt))
-        tx.conn.execute("DELETE FROM returned WHERE machine = %s", [attempt["machine"]])
+        if attempt["signout"] != "refused":
+            # News for the other jobs that this machine returned. This job had the copy itself.
+            tx.conn.execute("DELETE FROM returned WHERE machine = %s AND job <> %s", [attempt["machine"], job])
 
 
 def checked_since(rows, attempt):

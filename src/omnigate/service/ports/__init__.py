@@ -9,6 +9,7 @@ from http.client import HTTPConnection, HTTPException
 from urllib.parse import urlsplit
 
 from .. import canonical
+from ..formats import problem
 from ..identity import Stranger
 
 
@@ -25,7 +26,7 @@ class Refused(Exception):
 
 
 class Part:
-    """Calls one part. `needs` names what an answer must hold to be an answer at all."""
+    """Calls one part. An answer that does not have the written format is no answer."""
 
     role = None
 
@@ -36,7 +37,7 @@ class Part:
         self.checker = checker
         self.seconds = seconds
 
-    def ask(self, call, body=None, needs=()):
+    def ask(self, call, body=None):
         raw = canonical.write(body or {})
         nonce = secrets.token_hex(16)
         conn = HTTPConnection(self.host, self.port, timeout=self.seconds)
@@ -56,11 +57,12 @@ class Part:
             found = canonical.read(said)
         except canonical.Malformed as fault:
             raise Silent(f"{self.role} gave no usable answer to {call}") from fault
-        if status == 200 and isinstance(found, dict) and all(name in found for name in needs):
-            return found
         if 400 <= status < 500 and isinstance(found, dict):
             raise Refused(str(found.get("reason", "refused")))
-        raise Silent(f"{self.role} gave no usable answer to {call}")
+        wrong = problem("answers", {f"{self.role}.{call}": found}) if status == 200 else ("status", str(status))
+        if wrong:
+            raise Silent(f"{self.role} gave no usable answer to {call}: {wrong[0]}")
+        return found
 
     def identity(self):
         """Asked at the start. Raises Silent or Stranger."""
@@ -72,11 +74,11 @@ class Approval(Part):
 
     def approval(self, job):
         """The approval, the digest it covers, who gave it, who asked and who may stand in."""
-        return self.ask("approval", {"job": job}, ("approval", "current", "digest", "by", "requester", "deputies", "expires"))
+        return self.ask("approval", {"job": job})
 
     def claims(self):
         """Every job on which this service holds the claim, with the scope and digest of it."""
-        return self.ask("claims", needs=("jobs",))["jobs"]
+        return self.ask("claims")["jobs"]
 
 
 class Factory(Part):
@@ -84,37 +86,37 @@ class Factory(Part):
 
     def profile(self, profile, skill, command):
         """Whether the profile is qualified for this command, until when and with which executors."""
-        return self.ask("profile", {"profile": profile, "skill": skill, "command": command}, ("qualified", "expires", "executors"))
+        return self.ask("profile", {"profile": profile, "skill": skill, "command": command})
 
     def worker(self, worker, version, skill, command):
-        return self.ask("worker", {"worker": worker, "version": version, "skill": skill, "command": command}, ("profile", "approved", "expires"))
+        return self.ask("worker", {"worker": worker, "version": version, "skill": skill, "command": command})
 
     def confirm(self, job, number):
         """Whether the sign-out for this attempt still stands."""
-        return self.ask("confirm", {"job": job, "number": number}, ("current",))["current"] is True
+        return self.ask("confirm", {"job": job, "number": number})["current"] is True
 
     def open(self):
-        return self.ask("open", needs=("signouts",))["signouts"]
+        return self.ask("open")["signouts"]
 
 
 class Enrollment(Part):
     role = "enrollment"
 
     def lease(self, machine):
-        return self.ask("lease", {"machine": machine}, ("lease", "machine", "current", "profile", "rings", "expires"))
+        return self.ask("lease", {"machine": machine})
 
     def binding(self, worker, copy):
-        return self.ask("binding", {"worker": worker, "copy": copy}, ("machine", "revision", "current"))
+        return self.ask("binding", {"worker": worker, "copy": copy})
 
     def genuine(self, proof):
-        return self.ask("genuine", {"proof": proof}, ("genuine",))["genuine"] is True
+        return self.ask("genuine", {"proof": proof})["genuine"] is True
 
 
 class Evidence(Part):
     role = "evidence"
 
     def machine(self, machine):
-        return self.ask("machine", {"machine": machine}, ("machine", "setup", "escape", "qualified", "runtime", "state", "update_waits_since"))
+        return self.ask("machine", {"machine": machine})
 
 
 class Domain(Part):
@@ -125,21 +127,21 @@ class Rings(Part):
     role = "rings"
 
     def machine(self, machine):
-        return self.ask("machine", {"machine": machine}, ("machine", "owner", "person", "plan", "consent", "work", "memberships", "controls", "revision"))
+        return self.ask("machine", {"machine": machine})
 
     def ring(self, ring):
         """None when no such ring is known."""
-        return self.ask("ring", {"ring": ring}, ("ring",))["ring"]
+        return self.ask("ring", {"ring": ring})["ring"]
 
     def release(self, job, digest, data, source, ring):
-        return self.ask("release", {"job": job, "digest": digest, "data": data, "source": source, "ring": ring}, ("passed", "expires"))
+        return self.ask("release", {"job": job, "digest": digest, "data": data, "source": source, "ring": ring})
 
 
 class Launcher(Part):
     role = "launcher"
 
     def describe(self):
-        return self.ask("describe", needs=("name", "version", "digest", "guarantees", "available"))
+        return self.ask("describe")
 
     def launch(self, request):
         return self.ask("launch", request)
@@ -151,27 +153,17 @@ class Launcher(Part):
         return self.ask("cancel", attempt)
 
     def list_owned(self):
-        return self.ask("list_owned", needs=("attempts", "complete"))
+        return self.ask("list_owned")
 
 
 class Clock(Part):
     role = "clock"
 
     def now(self):
-        return self.ask("now", needs=("now",))["now"]
+        return self.ask("now")["now"]
 
-
-# A call that must arrive is stored first and repeated until one of these stands in the answer.
-CONFIRMS = {
-    ("approval", "claim"): ("held",),
-    ("approval", "record"): ("recorded",),
-    ("factory", "sign_out"): ("state",),
-    ("factory", "report_end"): ("confirmed",),
-    ("domain", "check"): ("state",),
-    ("domain", "use"): ("approved",),
-}
 
 __all__ = [
-    "CONFIRMS", "Approval", "Clock", "Domain", "Enrollment", "Evidence", "Factory",
+    "Approval", "Clock", "Domain", "Enrollment", "Evidence", "Factory",
     "Launcher", "Part", "Refused", "Rings", "Silent", "Stranger",
 ]

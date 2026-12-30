@@ -79,10 +79,10 @@ class Machine:
         entry["permit"] = said["permit"]
         return entry
 
-    def proof(self, permit, nonce, **changes):
+    def proof(self, shown, value, **changes):
         shown = {
             "host": self.name, "lease": self.world.parts.enrollment.leases[self.name]["lease"],
-            "permit": permit["body"]["permit"], "nonce": nonce, "at": self.world.clock.now(),
+            "permit": shown["body"]["permit"], "nonce": value, "at": self.world.clock.now(),
         } | changes
         return shown | {"signature": sign(self.identity.key, shown)}
 
@@ -205,11 +205,12 @@ class Machine:
 
     def take(self, job=None):
         """From the launch to an entry with a permit. None when there is no launch."""
-        if not self.launches:
-            self.next()
-        if not self.launches:
-            return None
-        return self.fetch(*self.launches.pop(0))
+        while not [x for x in self.launches if job in (None, x[0])]:
+            if not self.next():
+                return None
+        wanted = next(x for x in self.launches if job in (None, x[0]))
+        self.launches.remove(wanted)
+        return self.fetch(*wanted)
 
     def go(self, entry=None, rounds=6):
         """Redeem, start, work, report the result and prove the end."""

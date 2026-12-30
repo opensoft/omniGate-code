@@ -8,7 +8,7 @@ import psycopg
 from . import admission, choice, closing, moments, placement, recovery, results, start
 from .api import server
 from .identity import Checker, sign
-from .ports import CONFIRMS, Approval, Clock, Domain, Enrollment, Evidence, Factory, Launcher, Refused, Rings, Silent, Stranger
+from .ports import Approval, Clock, Domain, Enrollment, Evidence, Factory, Launcher, Refused, Rings, Silent, Stranger
 from .records.mark import Mark
 from .records.store import Restored, Store
 
@@ -106,7 +106,7 @@ class Service:
             if part in silent or (recovering and part == "domain"):
                 continue
             try:
-                said = self.parts[part].ask(call, message["body"] | {"key": message["key"]}, CONFIRMS[part, call])
+                said = self.parts[part].ask(call, message["body"] | {"key": message["key"]})
             except (Silent, Stranger) as fault:
                 log.info("%s", fault)
                 silent.add(part)
@@ -118,14 +118,19 @@ class Service:
 
     def work(self):
         """One pass over everything that waits. It relies on the records alone."""
-        for step in (self.send, recovery.compare, closing.timers, placement.place, placement.launch, placement.observe):
-            try:
-                step() if step == self.send else step(self)
-            except Restored:
-                self.notice()
-            except (psycopg.Error, Silent, Stranger):
-                log.exception("this pass stopped early")
-                return
+        for step in STEPS:
+            self.take(step)
+
+    def take(self, step):
+        try:
+            step(self)
+        except Restored:
+            self.notice()
+        except (psycopg.Error, Silent, Stranger) as fault:
+            log.warning("%s stopped early: %s", step.__name__, fault)
+
+
+STEPS = (Service.send, recovery.compare, closing.timers, placement.place, placement.launch, placement.observe)
 
 
 class Running:
@@ -145,7 +150,12 @@ class Running:
 
     def work(self):
         while not self.ending.is_set():
-            self.service.work()
+            for step in STEPS:
+                try:
+                    self.service.take(step)
+                except Exception:
+                    # A fault in one step must not end the others, or every later pass.
+                    log.exception("%s failed", step.__name__)
             self.ending.wait(self.service.settings.pass_seconds)
 
     def stop(self):

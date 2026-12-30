@@ -175,10 +175,19 @@ def holds(rows, machine):
     found = []
     for row in rows.all("SELECT * FROM reservations WHERE machine = %s AND released IS NULL ORDER BY job, number", machine):
         found.append({
-            "attempt": row["record"]["attempt"], "revision": row["revision"], "charge": list(row["charge"]),
+            "attempt": row["record"]["attempt"] if row["record"] else lost(row), "revision": row["revision"], "charge": list(row["charge"]),
             "status": row["status"], "cancelled": False, "until": row["until"],
         })
     return found
+
+
+def lost(row):
+    """A lost attempt has no record. Only its place counts, on its ring when that is known."""
+    return {
+        "job": short(row["job"]), "name": f"{short(row['job'])}:{row['number']}", "ring": row["ring"] or "unknown",
+        "machine": row["machine"], "source": "unknown", "tenant": None, "profile": "unknown", "data": "restricted",
+        "expires": row["until"], "charge": list(row["charge"]), "overhead": [0, 0, 0, 0], "size": 0,
+    }
 
 
 def current(svc, at, job, attempt, machine, facts, *, stop=True):

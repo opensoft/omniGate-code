@@ -45,4 +45,6 @@ package-dir = {"" = "src"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["scenario(*names): the ratified scenarios that a test shows"]
+addopts = "--strict-markers"
 pythonpath = ["."]

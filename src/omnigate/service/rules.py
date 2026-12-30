@@ -171,6 +171,8 @@ def situation(at, facts, holds):
 def deadline(facts, record, gates):
     """How long a reservation may last: until the first thing that it rests on ends."""
     machine = facts["machine"]
+    if record["ring"] not in machine["memberships"] or not machine["consent"]:
+        return "1970-01-01T00:00:00Z"  # it rests on nothing
     tested = facts["evidence"]["qualified"].get(record["ring"], {}).get(record["profile"])
     ends = [
         record["expires"],
@@ -267,7 +269,11 @@ def ask(operation, at, record, facts, holds, gates, **said):
     if tested and tested["expires"] <= at:
         # The rules keep this date beside the machine, where an input has no place for it.
         return Decision("deny", "qualification_missing")
-    decision = decide(at, facts, holds, question(operation, at, record, facts, gates, **said))
+    try:
+        decision = decide(at, facts, holds, question(operation, at, record, facts, gates, **said))
+    except (ring_rules.Invalid, KeyError, TypeError, ValueError):
+        # Another part said something that the rules do not know. That allows nothing.
+        return Decision("deny", "malformed")
     if decision.granted and decision.reason != GRANTED[operation]:
         return Decision("deny", "unexpected_" + decision.reason)
     return decision

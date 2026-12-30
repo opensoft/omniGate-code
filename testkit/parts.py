@@ -251,7 +251,10 @@ class Launcher(Part):
         return {"state": "delivered", "machine": body["machine"]}
 
     def observe(self, body):
-        return self.report or {"state": "delivered"}
+        if self.report:
+            return self.report
+        sent = [r for r in self.requests if (r["job"], r["attempt"]) == (body["job"], body["attempt"])]
+        return {"state": "delivered"} if sent else {}
 
     def cancel(self, body):
         return {"state": "asked"}

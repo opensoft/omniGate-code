@@ -77,8 +77,7 @@ def ring(svc, said, digest):
     name = record["ring"]
     try:
         found = svc.rings.ring(name)
-        chosen = found and any(name in svc.rings.machine(m)["plan"]["selected"] for m in svc.settings.machines)
-        if not chosen:
+        if not (found and selected(svc, name)):
             raise Refuse("the job names no usable ring: no machine has selected it")
         data = record["facts"].get("data")
         if record["source"] != found["source"]:
@@ -92,6 +91,22 @@ def ring(svc, said, digest):
             raise Refuse("the data of this job is not released for the ring")
     except (Silent, Stranger, Refused) as fault:
         raise Again(f"the ring cannot be checked now ({fault})") from fault
+
+
+def selected(svc, ring):
+    """Whether a machine has selected this ring. A machine that nobody knows has not."""
+    fault = None
+    for machine in svc.settings.machines:
+        try:
+            if ring in svc.rings.machine(machine)["plan"]["selected"]:
+                return True
+        except Refused:
+            continue
+        except (Silent, Stranger) as silent:
+            fault = silent
+    if fault:
+        raise fault
+    return False
 
 
 def submit(svc, who, said):

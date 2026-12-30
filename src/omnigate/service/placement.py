@@ -233,7 +233,7 @@ def launch(svc):
         except (Silent, Stranger, Refused) as fault:
             said = {"no answer": str(fault)}
         with svc.store.change() as tx:
-            note(tx, "launcher report", spot, **said)
+            note(tx, "launcher report", spot, report=said)
 
 
 def note(tx, kind, spot, **body):
@@ -259,4 +259,4 @@ def observe(svc):
             continue
         if said:
             with svc.store.change() as tx:
-                note(tx, "launcher report", closing.spot(attempt), **said)
+                note(tx, "launcher report", closing.spot(attempt), report=said)

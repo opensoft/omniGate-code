@@ -34,14 +34,19 @@ def compare(svc):
     with svc.store.change() as tx:
         for claim in claims if during else []:
             claimed(tx, claim)
+        proven = []
         for row in tx.all("SELECT * FROM machines WHERE journal IS NOT NULL AND NOT compared ORDER BY machine"):
             for entry in row["journal"].get("entries", []):
                 worked(svc, tx, row["machine"], entry)
+                proven += [(row["machine"], entry)] if entry.get("proof") else []
             tx.set("machines", {"machine": row["machine"]}, compared=True)
             tx.event("journal compared", machine=row["machine"], lost=bool(row["journal"].get("lost")))
         # Later on, a sign-out that is on its way would look like a lost one.
         for signout in signouts if during else []:
             signed_out(svc, tx, signout)
+        # Proofs come last. An attempt that has to list lost ones may not close before.
+        for machine, entry in proven:
+            closing.prove(svc, tx, machine, entry["job"], entry["number"], entry["proof"])
         shown = {(s["job"], s["number"], s["machine"]) for s in signouts}
         for row in tx.all("SELECT * FROM listed WHERE out"):
             if (row["job"], row["number"], row["machine"]) not in shown:
@@ -131,8 +136,6 @@ def worked(svc, tx, machine, entry):
             "UPDATE reservations SET ring = %s WHERE job = %s AND number = %s AND machine = %s AND released IS NULL AND ring IS NULL",
             [entry["ring"], name, number, machine],
         )
-    if entry.get("proof") and (lost or attempt):
-        closing.prove(svc, tx, machine, name, number, entry["proof"])
 
 
 def signed_out(svc, tx, signout):

@@ -1,0 +1,118 @@
+"""At each contact a machine hears whether to go on."""
+
+import pytest
+
+from omnigate.service.identity import signed
+from testkit.steps import lost, running
+
+scenario = pytest.mark.scenario
+
+
+def told(machine, job, number=1):
+    said = machine.health()
+    return next(a for a in said["attempts"] if (a["job"], a["number"]) == (job, number))
+
+
+ENDS = {
+    "approval": lambda w, job, m: w.parts.approval.jobs[job].update(current=False),
+    "lease": lambda w, job, m: w.parts.enrollment.leases[m].update(current=False),
+    "membership": lambda w, job, m: w.parts.rings.machines[m]["memberships"].clear(),
+    "selection": lambda w, job, m: w.parts.rings.machines[m]["plan"].update(selected={}),
+    "consent": lambda w, job, m: w.parts.rings.machines[m].update(consent=None),
+    "binding": lambda w, job, m: [b.update(current=False) for b in w.parts.enrollment.bindings.values()],
+    "stop": lambda w, job, m: w.stop(job),
+}
+
+
+@scenario("The approval is withdrawn during the work")
+@pytest.mark.parametrize("name", ENDS)
+def test_authority_ends_during_the_work(world, name):
+    w = world()
+    job, machine, entry = running(w)
+    assert told(machine, job)["do"] == "go on"
+    ENDS[name](w, job, machine.name)
+    assert told(machine, job)["do"] == "stop"
+    assert len(w.places()) == 1 and w.events("told to stop", job)
+    answers = w.observer.counts()["answers_with_input"]
+    machine.redeem(entry)
+    assert w.observer.counts()["answers_with_input"] == answers
+    machine.report_end(entry)
+    assert not w.places()
+
+
+def test_a_silent_part_does_not_let_work_go_on(world):
+    w = world()
+    job, machine, _ = running(w)
+    w.parts.approval.always("approval", "silent")
+    assert told(machine, job)["do"] == "stop"
+
+
+def test_the_owners_hours_are_no_question_of_authority(world):
+    """The ring rules only ask a new job to wait outside these hours."""
+    w = world()
+    job, machine, _ = running(w)
+    w.parts.rings.machines[machine.name]["plan"]["window"] = [0, 60]
+    assert told(machine, job)["do"] == "go on"
+
+
+@scenario("The factory does not confirm the sign-out again")
+@pytest.mark.parametrize("how", ["silent", "not current"])
+def test_a_new_signed_copy_needs_the_factory(world, how):
+    w = world()
+    job, machine, entry = running(w)
+    first = entry["input"]["worker_record"]
+    assert signed(w.service.public, first["body"], first["signature"])
+    w.clock.pass_(1000)
+    assert "worker_record" not in told(machine, job), "the first copy still has most of its time"
+    w.clock.pass_(1000)
+    if how == "silent":
+        w.parts.factory.always("confirm", "silent")
+    else:
+        w.parts.factory.out.clear()
+    assert "worker_record" not in told(machine, job)
+    if how == "silent":
+        w.parts.factory.heal()
+        new = told(machine, job)["worker_record"]
+        assert signed(w.service.public, new["body"], new["signature"])
+        assert new["body"]["until"] > first["body"]["until"]
+
+
+@scenario("A machine still works on a closed attempt")
+def test_work_on_a_closed_attempt_is_told_to_stop(world):
+    w = world()
+    job, machine, entry = lost(w)
+    w.decide("attempt", job=job, number=1, again=False, reason="lost")
+    assert told(machine, job)["do"] == "stop"
+    assert len(w.places()) == 1
+    machine.report_end(entry)
+    assert not w.places()
+
+
+def test_work_that_nobody_knows_is_told_to_stop(world):
+    w = world()
+    machine = w.machines["m1"]
+    entry = machine.entry("job-unknown", 3)
+    entry["state"] = "running"
+    assert told(machine, "job-unknown", 3)["do"] == "stop"
+
+
+@scenario("A lost machine comes back")
+def test_a_machine_out_of_service_makes_contact(world):
+    w = world()
+    job, machine, entry = running(w)
+    w.operator("out", machine=machine.name, why="lost")
+    assert not w.places()
+    said = machine.health()
+    assert said["out_of_service"] and said["attempts"][0]["do"] == "stop"
+    assert w.rows("SELECT report FROM machines WHERE machine = %s", machine.name)[0]["report"]["at"] == w.clock.now()
+    assert machine.next() is None and machine.redeem(entry)["do"] == "stop"
+    other = w.job()
+    assert w.attempts(other)[0]["machine"] != machine.name
+    assert w.operator("back", machine=machine.name, nothing_runs=True, nothing_remains=False)[0] == 422
+    assert w.operator("back", machine=machine.name, nothing_runs=False, nothing_remains=True)[0] == 422
+    assert w.operator("back", machine=machine.name, nothing_runs=True, nothing_remains=True)[0] == 200
+    machine.journal.clear()
+    machine.health()
+    third, fourth = w.job(), w.job()
+    assert machine.name in {w.attempts(j)[0]["machine"] for j in (third, fourth)}
+    assert w.attempts(job)[0]["state"] == "held"

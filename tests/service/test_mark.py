@@ -1,0 +1,133 @@
+"""The three files outside the database, and how a restored database is noticed."""
+
+import threading
+
+import pytest
+
+from omnigate.service.records.mark import Mark
+from omnigate.service.settings import NotStarted
+
+scenario = pytest.mark.scenario
+
+
+def run(w):
+    return w.rows("SELECT * FROM run")[0]
+
+
+def test_the_files_survive_a_restart(tmp_path):
+    mark = Mark(tmp_path / "s")
+    mark.raise_to("run-1", 3)
+    mark.move(7)
+    key = mark.key().private_bytes_raw()
+    again = Mark(tmp_path / "s")
+    assert (again.run, again.recovery, again.change) == ("run-1", 3, 7)
+    assert again.key().private_bytes_raw() == key
+    assert (tmp_path / "s" / "signing.key").stat().st_mode & 0o777 == 0o600
+
+
+def test_the_mark_only_moves_forward(tmp_path):
+    mark = Mark(tmp_path / "s")
+    threads = [threading.Thread(target=mark.move, args=(n,)) for n in range(40)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert Mark(tmp_path / "s").change == 39
+
+
+@scenario("A plain restart")
+def test_a_plain_restart_raises_nothing(world):
+    w = world()
+    job = w.job()
+    machine = w.holder(job)
+    entry = machine.take()
+    w.restart()
+    assert (run(w)["recovery"], run(w)["recovering"]) == (1, False)
+    machine.go(entry)
+    w.work(2)
+    assert w.status(job)["state"] == "verified"
+
+
+def test_a_database_that_is_newer_than_the_mark_is_a_plain_restart(world):
+    """The service can stop after the commit and before it moved the mark."""
+    w = world()
+    w.service.store.committed = lambda run: None
+    w.job()
+    w.restart()
+    assert (run(w)["recovery"], run(w)["recovering"]) == (1, False)
+
+
+@scenario("The database is restored to an earlier time", "Two changes become final at nearly the same time")
+def test_one_lost_change_is_enough(world):
+    w = world()
+    w.job()
+    saved = w.backup()
+    with w.service.store.change() as tx:
+        tx.event("the last change")
+    w.restore(saved)
+    assert run(w)["recovering"] and run(w)["recovery"] == 2
+
+
+def test_a_missing_mark_freezes(world):
+    w = world()
+    w.service.close()
+    (w.folder / "state" / "mark.json").unlink()
+    w.start()
+    assert run(w)["recovering"] and run(w)["recovery"] == 2
+
+
+def test_a_missing_recovery_number_stops_the_start(world):
+    w = world()
+    w.service.close()
+    (w.folder / "state" / "recovery.json").unlink()
+    with pytest.raises(NotStarted, match="recovery number"):
+        w.start()
+
+
+@scenario("An older backup from before a recovery is restored")
+def test_a_backup_from_before_a_recovery_with_a_higher_change_number(world):
+    w = world()
+    early = w.backup()
+    for _ in range(20):
+        w.health()
+    late = w.backup()
+    w.restore(early)
+    assert run(w)["recovery"] == 2 and run(w)["change"] < 45
+    w.restore(late)
+    assert run(w)["recovery"] == 3 and run(w)["recovering"]
+
+
+@scenario("The service stops while it raises the number")
+def test_a_stop_between_the_file_and_the_database(world):
+    w = world()
+    w.service.mark.raise_to(w.issuer.run, 2)
+    w.restart()
+    assert run(w)["recovery"] == 3 and run(w)["recovering"]
+
+
+@scenario("The mark was restored too")
+def test_the_operator_reports_a_restore_that_nothing_shows(world):
+    w = world()
+    status, said = w.operator("restored")
+    assert status == 200 and said["recovery"] == 2
+    assert run(w)["recovering"] and w.service.mark.recovery == 2
+    w.health()
+    w.restart()
+    assert run(w)["recovering"] and run(w)["recovery"] == 2
+
+
+def test_a_copy_put_in_place_during_the_work_freezes_at_the_next_change(world):
+    w = world()
+    saved = w.backup()
+    w.health()
+    w.server.restore(w.database, saved)
+    status, said = w.host(w.machines["m1"], "health", {"report": w.machines["m1"].report | {
+        "at": w.clock.now(), "copies": []}, "attempts": []})
+    assert status == 500 and said["class"] == "unknown effect"
+    assert run(w)["recovering"] and run(w)["recovery"] == 2
+
+
+def test_a_mark_moves_before_an_answer_leaves(world):
+    w = world()
+    w.submit()
+    assert w.service.mark.change == run(w)["change"]
