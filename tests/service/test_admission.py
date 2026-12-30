@@ -1,10 +1,12 @@
 """What becomes a job, what is refused by name, and what a repeat gets."""
 
+import time
 from copy import deepcopy
 
 import pytest
 
 from omnigate.service import canonical
+from omnigate.service.admission import needs
 from omnigate.service.api import answer
 
 scenario = pytest.mark.scenario
@@ -452,3 +454,9 @@ def test_a_new_approval_for_an_ended_job_is_refused(world):
     assert approve_again(w, job, "new-1")[0] == 422
     w.work(2)
     assert len(w.attempts(job)) == 1 and w.attempts(job)[0]["state"] == "closed"
+
+
+def test_a_long_name_keeps_nobody_waiting():
+    before = time.process_time()
+    assert needs({"_id" * 50_000 + "x": 1, "machine" + "_id" * 50_000: 1}, "envelope") == ["envelope.machine" + "_id" * 50_000]
+    assert time.process_time() - before < 2

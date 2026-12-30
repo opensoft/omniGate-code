@@ -18,7 +18,7 @@ NEEDS = {
     "key", "launcher", "location", "lookup", "machine", "maintenance", "model", "node", "outside_change", "persona",
     "priority", "provider", "residency", "sandbox", "secret", "temporary_host_record", "urgency", "worker", "worker_copy",
 }
-ENDINGS = re.compile(r"(_(ids?|refs?|references?|names?))+$")
+ENDINGS = {"id", "ids", "ref", "refs", "reference", "references", "name", "names"}
 RING_NAMES = {"ring", "rings", "ring_id", "ring_ids", "omnigate_ring"}
 
 
@@ -56,7 +56,10 @@ def needs(item, path):
     found = []
     for name, value in item.items():
         word = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower().replace("-", "_").replace(" ", "_")
-        word = ENDINGS.sub("", word)
+        words = word.split("_")
+        while len(words) > 1 and words[-1] in ENDINGS:
+            words.pop()
+        word = "_".join(words)
         here = f"{path}.{name}"
         found += [here] if {word, word.removesuffix("s")} & NEEDS else needs(value, here)
     return found

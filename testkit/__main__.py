@@ -26,7 +26,7 @@ def once(server, plan=None):
         w.until(lambda: w.attempts(job))
         machine = w.holder(job)
         entry = w.until(lambda: machine.take(job))
-        said = w.until(lambda: next((a for a in [machine.redeem(entry)] if a["do"] != "ask again"), None))
+        w.until(lambda: next((a for a in [machine.redeem(entry)] if a["do"] != "ask again"), None))
         machine.start(entry)
         machine.report_start(entry)
         machine.work(entry)
