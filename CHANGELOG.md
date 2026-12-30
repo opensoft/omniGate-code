@@ -24,12 +24,15 @@ If you use the ring rules from openXfoundry-code today:
 - Import `omnigate.ring_rules` and nothing else from this package.
 - Replace the command `openxfoundry` with `omnigate-rings`.
 - Expect the same decisions as openXfoundry-code at
-  [`1c065c8a`](https://github.com/opensoft/openXfoundry-code/commit/1c065c8a8cd61327aec661aebee4cbd5891e6b47).
-  Older versions lack [four fixes](https://github.com/opensoft/openXfoundry-code/pull/2) and
-  [the refusal of incomplete requests](https://github.com/opensoft/openXfoundry-code/pull/3).
+  [`231c6889`](https://github.com/opensoft/openXfoundry-code/commit/231c688906e394b4ab96cb36442d4166335eb6f4).
+  Older versions lack [four fixes](https://github.com/opensoft/openXfoundry-code/pull/2),
+  [the refusal of incomplete requests](https://github.com/opensoft/openXfoundry-code/pull/3) and
+  [the fix for suspended people](https://github.com/opensoft/openXfoundry-code/pull/4), who could
+  leave a ring, join again and get work.
 
 ### Limits
 
 - The rules evaluate made-up examples and inputs only. They start no job.
+- No step lifts a suspension. A suspended person cannot come back to that ring.
 - No repository may select this release before openXfactory publishes the minimum list of
   tests and this release passes it.
