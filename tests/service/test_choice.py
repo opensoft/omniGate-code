@@ -6,6 +6,7 @@ import pytest
 from psycopg.errors import IntegrityError
 
 from testkit.world import executor
+from testkit.steps import placed
 
 scenario = pytest.mark.scenario
 THREE = {"machines": {"m1": {"kind": "linux", "slots": 3, "rings": ["alpha"], "copies": [("writer", 1), ("writer", 2), ("writer", 3)]}}}
@@ -436,3 +437,31 @@ def test_a_saved_copy_of_the_record_is_no_sign_out(world):
     w.health()
     w.work(3)
     assert machine.redeem(entry)["do"] == "ask again" and not w.observer.releases
+
+
+def test_a_late_sign_out_of_one_job_is_news_for_another(world):
+    """The factory signs out after it confirmed the end, so it refuses the copy to the next job for a while."""
+    w = world({"machines": {"m1": {"kind": "linux", "slots": 2, "rings": ["alpha"], "copies": [("writer", 1)]}}})
+    factory, open_ = w.parts.factory, w.parts.factory.out
+
+    def sign_out(body):
+        spot = body["job"], body["number"]
+        if spot not in open_ and any((o["worker"], o["copy"]) == (body["worker"], body["copy"]) for o in open_.values()):
+            return {"state": "refused", "reason": "signed out elsewhere"}
+        open_[spot] = {k: body[k] for k in ("job", "number", "machine", "worker", "copy")}
+        return {"state": "given"}
+
+    factory.sign_out = sign_out
+    first, machine, entry = placed(w)
+    machine.redeem(entry)
+    factory.fail("sign_out", "silent")
+    w.work()
+    w.stop(first)
+    machine.close(entry)
+    second = w.job()
+    assert machine.redeem(machine.take(second))["do"] == "ask again"
+    factory.fail("report_end", "silent")
+    w.work(4)
+    assert not open_ and w.attempts(second)[0]["signout"] == "refused"
+    w.work(2)
+    assert len(w.attempts(second)) == 2

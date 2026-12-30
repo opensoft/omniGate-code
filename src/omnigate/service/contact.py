@@ -31,7 +31,7 @@ def standing(svc, machine, running=frozenset(), but=None):
                 "SELECT * FROM attempts WHERE machine = %s AND state <> 'closed'", machine
             ) if closing.redeemed(rows, a) and not a["proof"]
         }
-    return [attend(svc, machine, *spot, spot in running) for spot in sorted((running | here) - {but})]
+    return [attend(svc, machine, *spot, spot in running) for spot in sorted(running | here) if spot != but]
 
 
 def reported(operation, said):
@@ -132,7 +132,8 @@ def journal(svc, who, said):
         row = tx.one("SELECT * FROM machines WHERE machine = %s", machine)
         if said.get("lost"):
             left = {} if row["out"] else {"out": True, "why": "it lost its journal", "left_service": tx.number}
-            tx.set("machines", {"machine": machine}, journal=said, refuses=tx.number, contact=tx.at, **left)
+            gone = row["lost"] or not row["compared"]
+            tx.set("machines", {"machine": machine}, journal=said, refuses=tx.number, contact=tx.at, lost=gone, **left)
             tx.event("journal lost", machine, machine=machine)
             leave(svc, tx, machine, "it lost its journal")
         elif row["compared"]:

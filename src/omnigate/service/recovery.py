@@ -23,17 +23,12 @@ STEPS = {
 def compare(svc):
     """One pass. It does nothing while a part is silent, and repeating it changes nothing."""
     with svc.store.read() as rows:
-        journals = rows.all("SELECT journal FROM machines WHERE journal IS NOT NULL AND NOT compared")
+        journals = rows.all("SELECT 1 FROM machines WHERE journal IS NOT NULL AND NOT compared")
         during = rows.run["recovering"]
         if not rows.run["recovered"] or not (journals or during and not rows.run["compared"]):
             return
-        known = {job["job"]: job["ended"] for job in rows.all("SELECT job, ended FROM jobs")}
     try:
         claims, signouts = svc.approval.claims(), svc.factory.open()
-        named = {entry["job"] for row in journals for entry in row["journal"].get("entries", [])}
-        if during:
-            named |= {claim["job"] for claim in claims} | {signout["job"] for signout in signouts} | set(known)
-        used = approvals(svc, sorted(name for name in named if not known.get(name)))
     except (Silent, Stranger, Refused):
         return
     with svc.store.change() as tx:
@@ -63,26 +58,29 @@ def compare(svc):
             job = tx.one("SELECT * FROM jobs WHERE job = %s AND scope = %s", row["job"], row["scope"])
             if job and not job["stop"]:
                 closing.stop(svc, tx, job, row["who"])
-        for name, approval in used.items():
-            if tx.one("SELECT 1 FROM jobs WHERE job = %s", name):
-                # Work that the records have lost may have used it, so it never counts as a new one.
-                tx.conn.execute(
-                    "INSERT INTO approvals (approval, job, added) VALUES (%s, %s, 0) ON CONFLICT DO NOTHING", [approval, name]
-                )
         if not tx.run["compared"]:
+            for job in tx.all("SELECT job FROM jobs WHERE ended IS NULL ORDER BY job"):
+                learn(tx, job["job"])
             tx.conn.execute("UPDATE run SET compared = true")
             tx.event("claims and sign-outs compared", claims=len(claims), signouts=len(signouts))
+    # At once, so that nobody can give a new approval in between.
+    svc.send()
 
 
-def approvals(svc, names):
-    """The present approval of each job. A job without one is left out."""
-    found = {}
-    for name in names:
-        try:
-            found[name] = svc.approval.approval(name)["approval"]
-        except Refused:
-            continue
-    return found
+def learn(tx, name):
+    """Ask which approval the job has now. Until the answer comes, no approval counts as a new one."""
+    tx.send("approval", "approval", f"{name}:{tx.run['recovery']}", {"job": name}, name)
+
+
+def learned(svc, message, answer):
+    """Work that the records have lost may have used this approval, so it is not a new one."""
+    with svc.store.change() as tx:
+        if answer:
+            tx.conn.execute(
+                "INSERT INTO approvals (approval, job, added) VALUES (%s, %s, 0) ON CONFLICT DO NOTHING",
+                [answer["approval"], message["job"]],
+            )
+        return svc.confirm(tx, message, answer)
 
 
 def claimed(tx, claim):
@@ -95,6 +93,7 @@ def claimed(tx, claim):
 
 def lost_job(tx, name, scope="", digest="", held=False):
     tx.event("lost job found", job=name)
+    learn(tx, name)
     return tx.add("jobs", job=name, accepted=tx.number, scope=scope, digest=digest, claimed=held)
 
 

@@ -39,30 +39,16 @@ READS = {"status", "evidence", "receipt", "capabilities", "look", "show", "permi
 
 def answer(svc, way, operation, token, raw):
     """One request. Returns the status and the answer, whatever happens."""
-    said = who = None
+    said = None
     try:
-        calls = WAYS.get(way, {})
-        try:
-            who = svc.checker.token(token, way)
-        except Stranger as fault:
-            raise Forbid(str(fault)) from fault
-        if way == "host" and who["name"] not in svc.settings.machines:
-            raise Forbid("this machine is not in the settings")
-        if operation not in calls:
-            raise Refuse("no such operation")
-        try:
-            said = canonical.read(raw or b"{}")
-        except canonical.Malformed as fault:
-            if way == "host":
-                choice.note(svc, "unusable request", who["name"], None, None, operation=operation, why=str(fault))
-            raise Refuse(f"the request is not usable JSON: {fault}") from fault
-        if operation != "submit":
-            wrong = problem(way, {operation: said})
-            if wrong:
-                raise Refuse("the request has the wrong form", field=wrong[0])
-        return 200, told(svc, way, operation, who, said, calls[operation](svc, who, said))
-    except Refuse as fault:
-        return fault.status, told(svc, way, operation, who, said, fault.body)
+        who = person(svc, way, token)
+        with svc.store.pinned():
+            try:
+                said = read(svc, way, operation, who, raw)
+                status, body = 200, WAYS[way][operation](svc, who, said)
+            except Answer as fault:
+                status, body = fault.status, fault.body
+            return status, told(svc, way, operation, who, said, body)
     except Answer as fault:
         return fault.status, fault.body
     except (Silent, Stranger):
@@ -83,17 +69,46 @@ def answer(svc, way, operation, token, raw):
     return fault.status, fault.body
 
 
+def person(svc, way, token):
+    """Who is asking. Nothing that they sent is read before."""
+    try:
+        who = svc.checker.token(token, way)
+    except Stranger as fault:
+        raise Forbid(str(fault)) from fault
+    if way == "host" and who["name"] not in svc.settings.machines:
+        raise Forbid("this machine is not in the settings")
+    return who
+
+
+def read(svc, way, operation, who, raw):
+    if operation not in WAYS[way]:
+        raise Refuse("no such operation")
+    try:
+        said = canonical.read(raw or b"{}")
+    except canonical.Malformed as fault:
+        if way == "host":
+            choice.note(svc, "unusable request", who["name"], None, None, operation=operation, why=str(fault))
+        raise Refuse(f"the request is not usable JSON: {fault}") from fault
+    if operation != "submit":
+        wrong = problem(way, {operation: said})
+        if wrong:
+            raise Refuse("the request has the wrong form", field=wrong[0])
+    return said
+
+
 def told(svc, way, operation, who, said, body):
     """At each contact, a machine also hears whether its work goes on."""
-    if way != "host" or who is None or who["name"] not in svc.settings.machines or "attempts" in body:
+    if way != "host" or "attempts" in body:
         return body
     running = contact.reported(operation, said) if body["class"] == "accepted" else set()
     but = None
-    if body.get("do") == "start":  # that is what this machine hears about this one
-        shown = said["permit"]["body"]
-        but = (shown["job"], shown["attempt"])
     try:
+        if "do" in body:  # that is already the order for this attempt
+            shown = said["permit"]["body"]
+            but = (shown.get("job"), shown.get("attempt"))
         found = contact.standing(svc, who["name"], running, but)
+    except Restored:
+        raise
     except Exception:
         # The answer itself counts more. The next contact tells the rest.
         log.exception("%s: whether the work goes on is not known", who["name"])

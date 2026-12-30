@@ -6,7 +6,7 @@ commit. Whoever calls it sends an answer or a request only after the block has e
 
 from contextlib import contextmanager
 from importlib.resources import files
-from threading import Lock, RLock
+from threading import Lock, RLock, local
 
 import psycopg
 from psycopg.rows import dict_row
@@ -91,6 +91,20 @@ class Store:
         self.lock = Lock()
         self.one = RLock()  # held until the mark has moved, which the database cannot know
         self.guard = None
+        self.mine = local()
+
+    @contextmanager
+    def pinned(self):
+        """All changes of one request or one step belong to one recovery.
+
+        What it read or asked before another recovery says nothing about the records after it.
+        """
+        before = getattr(self.mine, "recovery", None)
+        self.mine.recovery = self.mark.recovery
+        try:
+            yield
+        finally:
+            self.mine.recovery = before
 
     def connect(self):
         return psycopg.connect(self.dsn, row_factory=dict_row, autocommit=True)
@@ -144,6 +158,8 @@ class Store:
         """The next number is always above the mark, unless someone put a copy in place."""
         mark = self.mark
         if run["run"] != mark.run or run["recovery"] != mark.recovery or run["change"] <= (mark.change or 0):
+            raise Restored
+        if getattr(self.mine, "recovery", None) not in (None, run["recovery"]):
             raise Restored
 
     def committed(self, run):

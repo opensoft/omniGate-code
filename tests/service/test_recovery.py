@@ -26,9 +26,9 @@ def confirm(w, **states):
     return w.operator("confirm", machines=states)
 
 
-def recover(w, saved):
-    """Restore, compare everything and let the operator confirm."""
-    w.restore(saved)
+def recover(w, saved=None):
+    """Restore, or only report a restore. Then compare everything and let the operator confirm."""
+    w.restore(saved) if saved else w.operator("restored")
     compare(w)
     status, said = confirm(w)
     assert status == 200, said
@@ -502,7 +502,8 @@ def test_a_job_that_only_a_claim_shows_has_no_confirmed_stop(world):
     assert not w.status(job)["stop"]["confirmed"] and entry
 
 
-def test_an_old_stop_does_not_reach_a_job_that_came_again(world):
+def test_a_job_that_was_stopped_in_the_freeze_does_not_come_again(world):
+    """The comparison found no such job. The caller may have repeated its first request on its own."""
     w = world()
     made = w.request()
     job = made["envelope"]["job_id"]
@@ -512,12 +513,11 @@ def test_an_old_stop_does_not_reach_a_job_that_came_again(world):
     w.operator("out", machine="m2", why="silent")
     compare(w, "m1")
     assert confirm(w, m2=OUT)[0] == 200
-    status, said = w.submit(made | {"operation": "after-the-freeze"})
-    assert status == 200, said
-    w.work()
-    w.machines["m2"].send_journal()
+    for operation in (made["operation"], "after-the-freeze"):
+        status, said = w.submit(made | {"operation": operation})
+        assert (status, said["class"]) == (422, "refused") and "stopped" in said["reason"]
     w.work(2)
-    assert w.status(job)["stop"]["requested"] is None and w.attempts(job)[0]["state"] == "open"
+    assert not w.rows("SELECT * FROM jobs") and not w.places()
 
 
 def test_the_report_of_a_lost_attempt_frees_no_copy_of_another_one(world):
@@ -571,3 +571,187 @@ def test_a_restore_under_an_idle_service_is_noticed_by_the_next_question(world):
     status, said = w.ask("caller", "status", {"job": job})
     assert (status, said["class"], said["job"]) == (500, "unknown effect", job)
     assert run(w)["recovering"] and w.ask("caller", "status", {"job": job})[1]["class"] == "unknown effect"
+
+
+def test_another_restore_while_the_parts_are_asked(world):
+    """What was asked before the second restore says nothing about the records after it."""
+    w = world()
+    saved = w.backup()
+    job, machine, entry = running(w)
+    machine.work(entry)
+    machine.report_result(entry)
+    machine.report_end(entry)
+    w.work(3)
+    other = next(m for m in w.machines.values() if m is not machine)
+    w.operator("restored")
+    w.operator("out", machine=other.name, why="silent")
+    compare(w, machine.name)
+    assert confirm(w, **{other.name: OUT})[0] == 200
+    other.send_journal()
+    real = w.parts.approval.claims
+
+    def claims(body):
+        w.parts.approval.claims = real
+        said = real(body)
+        w.server.restore(w.database, saved)
+        w.status(job)       # any question notices it
+        return said
+
+    w.parts.approval.claims = claims
+    w.work()
+    assert run(w)["recovery"] == 3 and run(w)["recovering"]
+    assert not [e for e in w.events("claims and sign-outs compared") if e["change"] < run(w)["recovered"]]
+    for name in w.machines:
+        w.operator("out", machine=name, why="new")
+    w.work()
+    assert confirm(w, m1=OUT, m2=OUT)[0] == 200
+    assert [a["rebuilt"] for a in w.attempts(job)] == [True], "the claim shows the job"
+    for m in w.machines.values():
+        assert w.operator("back", machine=m.name, nothing_runs=True, nothing_remains=True, journal_lost=True)[0] == 200
+    w.health()
+    w.submit(w.requests[job] | {"operation": "again"})
+    w.work(3)
+    assert w.observer.starts[job] == 1 and len(w.attempts(job)) == 1
+
+
+def test_a_stop_of_a_rebuilt_job_waits_for_every_journal(world):
+    w = world()
+    saved = w.backup()
+    job, first, entry = placed(w)
+    first.give_back(entry)
+    w.work(2)
+    second = w.holder(job)
+    entry = second.take(job)
+    second.redeem(entry)
+    w.work()
+    assert second is not first and second.redeem(entry)["do"] == "start"
+    second.start(entry)
+    w.wait(days=1)
+    first.health()
+    assert w.decide("attempt", job=job, number=2, again=False, reason="it is cut off")[0] == 200
+    w.work(3)
+    w.restore(saved)
+    compare(w, first.name)
+    w.operator("out", machine=second.name, why="silent")
+    assert confirm(w, **{second.name: OUT})[0] == 200
+    w.stop(job)
+    number = w.attempts(job)[-1]["number"]
+    w.decide("attempt", job=job, number=number, again=False, reason="stopped")
+    assert not w.status(job)["stop"]["confirmed"], "its journal would show the work that still runs"
+    second.send_journal()
+    w.work(2)
+    assert not w.status(job)["stop"]["confirmed"]
+    second.report_end(entry)
+    assert w.status(job)["stop"]["confirmed"]
+
+
+def test_one_unusable_approval_does_not_hold_the_others(world):
+    w = world()
+    good, bad = w.job(), w.job()
+    w.parts.approval.jobs[bad]["expires"] = "soon"
+    w.operator("restored")
+    compare(w)
+    assert confirm(w)[0] == 200
+    w.work(3)
+    waiting = w.operator("look")[1]["unconfirmed"]
+    assert [(m["call"], m["key"]) for m in waiting] == [("approval", f"{bad}:2")] and good
+
+
+def test_no_approval_is_new_before_the_old_one_is_known(world):
+    w = world()
+    job, machine, _ = lost(w)
+    machine.health()
+    real = w.parts.approval.approval
+    w.parts.approval.approval = lambda body: {"approval": "?"} if "key" in body else real(body)
+    recover(w)
+    number = w.attempts(job)[-1]["number"]
+    assert w.decide("attempt", job=job, number=number, again=True, reason="again")[0] == 200
+    w.approve(w.requests[job])
+    again = w.requests[job] | {"operation": "the-next-one"}
+    status, said = w.submit(again)
+    assert (status, said["class"]) == (503, "no effect, send again") and "at the recovery" in said["reason"]
+    w.parts.approval.approval = real
+    w.work()
+    status, said = w.submit(again)
+    assert status == 200 and not said["new_approval"], "nobody can tell whether lost work had used it"
+    w.approve(w.requests[job])
+    assert w.submit(again | {"operation": "one-more"})[1]["new_approval"]
+
+
+@pytest.mark.parametrize("ended", [True, False])
+def test_a_later_journal_does_not_use_up_a_new_approval(world, ended):
+    w = world()
+    job, machine, _ = lost(w)
+    other = next(m for m in w.machines.values() if m is not machine)
+    machine.health()
+    w.operator("restored")
+    first, later = (other, machine) if ended else (machine, other)
+    if ended:
+        w.operator("out", machine=later.name, why="silent")
+    compare(w, first.name)
+    if ended:
+        assert confirm(w, **{later.name: OUT})[0] == 200
+    assert w.decide("attempt", job=job, number=1, again=True, reason="again")[0] == 200
+    w.approve(w.requests[job])
+    compare(w, later.name)
+    if not ended:
+        assert confirm(w)[0] == 200
+        w.decide("go_on", job=job)
+    assert w.submit(w.requests[job] | {"operation": "the-second"})[1]["new_approval"]
+    w.health()
+    w.work(2)
+    assert len(w.attempts(job)) == 2
+
+
+def test_a_job_without_an_approval_waits_for_no_answer(world):
+    w = world()
+    job, machine, _ = lost(w)
+    machine.health()
+    w.parts.approval.jobs.pop(job)
+    recover(w)
+    w.work()
+    assert not w.operator("look")[1]["unconfirmed"] and not w.rows("SELECT * FROM approvals WHERE added = 0")
+
+
+def test_a_proof_after_the_check_still_confirms_a_stop(world):
+    w = world()
+    saved = w.backup()
+    job, machine, entry = running(w)
+    w.restore(saved)
+    compare(w)
+    w.operator("out", machine=machine.name, why="a check")
+    assert w.operator("back", machine=machine.name, nothing_runs=True, nothing_remains=True)[0] == 200
+    assert confirm(w)[0] == 200
+    w.stop(job)
+    assert w.decide("attempt", job=job, number=2, again=False, reason="stopped")[0] == 200
+    assert not w.status(job)["stop"]["confirmed"], "only the machine itself shows it"
+    machine.report_end(entry)
+    assert w.status(job)["stop"]["confirmed"]
+
+
+def test_a_journal_that_is_lost_after_the_comparison_hides_nothing(world):
+    w = world()
+    job, machine, entry = running(w)
+    other = next(m for m in w.machines.values() if m is not machine)
+    recover(w)
+    w.decide("go_on", job=job)
+    other.send_journal(lost=True)
+    w.operator("back", machine=other.name, nothing_runs=True, nothing_remains=True, journal_lost=True)
+    assert w.decide("show", job=job)[1]["journals_missing"] == []
+    w.stop(job)
+    machine.report_end(entry)
+    assert w.status(job)["stop"]["confirmed"]
+
+
+def test_a_lost_journal_without_a_recovery_keeps_no_later_proofs(world):
+    w = world()
+    machine = w.machines["m1"]
+    w.operator("out", machine="m2", why="not needed")
+    machine.send_journal(lost=True)
+    assert w.operator("back", machine="m1", nothing_runs=True, nothing_remains=True)[0] == 200
+    machine.health()
+    for _ in range(2):
+        w.job()
+        machine.go()
+        w.work(2)
+    assert "proofs" not in w.rows("SELECT journal FROM machines WHERE machine = 'm1'")[0]["journal"]

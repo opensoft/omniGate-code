@@ -95,7 +95,7 @@ def recover(store, mark, clock, why):
                 "compared = false, recovered = change + 1 RETURNING change",
                 [number],
             ).fetchone()
-            conn.execute("UPDATE machines SET compared = false, confirmed = false, journal = NULL")
+            conn.execute("UPDATE machines SET compared = false, lost = false, confirmed = false, journal = NULL")
             conn.execute(
                 "INSERT INTO events (change, at, kind, body) VALUES (%s, %s, 'recovery', %s)",
                 [done["change"], at, value({"why": why, "recovery": number})],

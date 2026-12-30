@@ -2,8 +2,9 @@
 
 import pytest
 
+from omnigate.service import contact
 from omnigate.service.identity import signed
-from testkit.steps import lost, running
+from testkit.steps import lost, running, signed_out
 
 scenario = pytest.mark.scenario
 
@@ -159,3 +160,47 @@ def test_a_health_report_from_the_future_does_not_stay(world):
     m2.health()
     (row,) = w.rows("SELECT * FROM machines WHERE machine = 'm2'")
     assert row["report"]["at"] == w.clock.now() and row["report"]["copies"] == own
+
+
+@pytest.mark.parametrize("end", ["worker", "sign-out"])
+def test_a_repeated_redemption_gets_one_order(world, end):
+    w = world()
+    job, machine, entry = signed_out(w)
+    assert machine.redeem(entry)["do"] == "start"
+    if end == "worker":
+        w.parts.factory.workers["writer"]["approved"] = False
+    else:
+        w.parts.factory.out.clear()
+    said = machine.redeem(entry)
+    assert said["do"] == "stop" and job not in [a["job"] for a in said.get("attempts", [])]
+
+
+def test_a_restore_that_the_last_look_finds_lets_no_input_leave(world, monkeypatch):
+    w = world()
+    _, machine, entry = signed_out(w)
+    saved = w.backup()
+    real = contact.standing
+
+    def standing(*args):
+        monkeypatch.setattr(contact, "standing", real)
+        w.server.restore(w.database, saved)
+        return real(*args)
+
+    monkeypatch.setattr(contact, "standing", standing)
+    choice, nonce = machine.choose(entry), "n-1"
+    status, said = machine.call(
+        "redeem", {"permit": entry["permit"], "proof": machine.proof(entry["permit"], nonce), "nonce": nonce, "choice": choice}
+    )
+    assert (status, said["class"]) == (500, "unknown effect") and "inputs" not in said
+    assert w.rows("SELECT recovering FROM run")[0]["recovering"]
+
+
+@pytest.mark.parametrize("change", [{"job": ["x"]}, {"attempt": {}}, {"job": None}])
+def test_a_forged_permit_does_not_hide_the_other_orders(world, change):
+    w = world()
+    job, machine, entry = running(w)
+    permit = entry["permit"] | {"body": entry["permit"]["body"] | change}
+    status, said = machine.call(
+        "redeem", {"permit": permit, "proof": machine.proof(entry["permit"], "n-1"), "nonce": "n-1", "choice": entry["choice"]}
+    )
+    assert status == 403 and [(a["job"], a["do"]) for a in said["attempts"]] == [(job, "go on")]

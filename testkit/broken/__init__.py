@@ -5,6 +5,7 @@ that the tests can fail. `python -m testkit.broken NAME serve --settings FILE` s
 and only for a standalone test.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable
 
@@ -244,7 +245,7 @@ def _():
 
 @broken("used-approval", "test_recovery.py::test_an_approval_that_lost_work_may_have_used_is_not_a_new_one[False]", "takes an approval from before a recovery for a new one")
 def _():
-    recovery.approvals = lambda svc, names: {}
+    app.HANDLERS["approval", "approval"] = lambda svc, message, answer: recovery.learned(svc, message, {})
 
 
 @broken("early-reader", "test_mark.py::test_nobody_acts_on_a_change_before_its_mark_has_moved", "acts on a change before its mark has moved")
@@ -270,3 +271,11 @@ def _():
 @broken("hasty-stop", "test_recovery.py::test_a_stop_in_the_freeze_is_not_confirmed_before_the_comparison", "confirms a stop before anybody has compared the records")
 def _():
     callers.over = lambda rows, job, attempts: all(a["proof"] or a["closed"] == "never started" for a in attempts if not a["rebuilt"])
+
+
+@broken("old-news", "test_recovery.py::test_another_restore_while_the_parts_are_asked", "uses answers from before a restore after it")
+def _():
+    @contextmanager
+    def pinned(self):
+        yield
+    store.Store.pinned = pinned

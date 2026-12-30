@@ -217,6 +217,7 @@ CREATE TABLE machines (
     refuses bigint NOT NULL DEFAULT 0,          -- permits placed up to this change stay refused
     journal jsonb,
     compared boolean NOT NULL DEFAULT false,
+    lost boolean NOT NULL DEFAULT false,        -- its journal was lost before it was compared
     confirmed boolean NOT NULL DEFAULT false
 );
 

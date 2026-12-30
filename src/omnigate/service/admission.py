@@ -41,7 +41,8 @@ def unsupported(said):
     if envelope.get("cross_layer_requirements"):
         found.append("envelope.cross_layer_requirements")
     asked = envelope.get("worker_requirements")
-    for name in (asked.get("capability_ids") if isinstance(asked, dict) else None) or []:
+    ids = asked.get("capability_ids") if isinstance(asked, dict) else None
+    for name in ids if isinstance(ids, list) else []:
         if name != JOB:
             found.append(f"envelope.worker_requirements.capability_ids={name}")
     return sorted({*found, *needs(envelope, "envelope")})
@@ -223,7 +224,10 @@ def joins(rows, who, job, covered, approval):
     it brings a new approval that the job may take.
     """
     row = rows.one("SELECT * FROM jobs WHERE job = %s", job)
+    frozen = rows.run["recovering"]
     if row is None:
+        if not frozen and rows.one("SELECT 1 FROM stops WHERE job = %s AND scope = %s", job, who["scope"]):
+            raise Refuse("this job was stopped, and running it needs a new job", job=job)
         return None
     if row["scope"] != who["scope"]:
         raise Forbid("this caller may not submit this job")
@@ -235,6 +239,10 @@ def joins(rows, who, job, covered, approval):
         raise Refuse("the job has ended, and running it again needs a new job", job=job)
     if rows.one("SELECT 1 FROM attempts WHERE job = %s AND state <> 'closed'", job):
         raise Refuse("an attempt of this job is still open", job=job)
+    if not frozen and rows.one(
+        "SELECT 1 FROM messages WHERE part = 'approval' AND call = 'approval' AND job = %s AND confirmed IS NULL", job
+    ):
+        raise Again("the service does not know yet which approval this job had at the recovery")
     return "approval"
 
 
@@ -251,8 +259,6 @@ def store(svc, who, said, digest, covered, approval):
         answer = {"class": "accepted", "job": job, "operation": said["operation"]}
         if known is None:
             level = isolation.level(record["facts"])
-            # A stop from a freeze was meant for an earlier job with this ID, which nobody found.
-            tx.conn.execute("DELETE FROM stops WHERE job = %s AND scope = %s", [job, who["scope"]])
             tx.add(
                 "jobs", job=job, accepted=tx.number, scope=who["scope"], digest=covered, request=said,
                 ring=record["ring"], level=level, waits=None if level else "the Foundry owner decides its isolation level",

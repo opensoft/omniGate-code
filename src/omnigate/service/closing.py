@@ -179,7 +179,7 @@ def prove(svc, tx, machine, job, number, proof):
         tx.event("no proof", machine, job, number, machine, proof=proof, why="the machine reported a start before")
         return False
     tx.event("proof", machine, job, number, machine, what=how, clean=clean)
-    if lost and clean and lost["proof"] is None:
+    if lost and clean and lost["proof"] in (None, "checked"):
         unblocked(tx, tx.set("listed", {"job": job, "number": number, "machine": machine}, proof=how))
     if attempt:
         first = attempt["proof"] or how
@@ -195,7 +195,7 @@ def prove(svc, tx, machine, job, number, proof):
 def keep_for_comparison(tx, machine, job, number, proof):
     """A proof that comes after the journal and before the comparison belongs to the journal."""
     row = tx.one("SELECT journal, compared FROM machines WHERE machine = %s", machine)
-    if row and row["journal"] and not row["compared"]:
+    if tx.run["recovered"] and row and row["journal"] and not row["compared"]:
         more = [*row["journal"].get("proofs", []), {"job": job, "number": number, "proof": proof}]
         tx.set("machines", {"machine": machine}, journal=row["journal"] | {"proofs": more})
 
@@ -207,11 +207,10 @@ def unblocked(tx, lost):
 
 
 def missing(rows):
-    """The machines whose journal was not compared since the last recovery, or is lost."""
+    """The machines whose journal was not compared since the last recovery, or was lost before that."""
     if not rows.run["recovered"]:
         return []
-    found = rows.all("SELECT machine FROM machines WHERE NOT compared OR refuses > %s ORDER BY machine", rows.run["recovered"])
-    return [row["machine"] for row in found]
+    return [row["machine"] for row in rows.all("SELECT machine FROM machines WHERE NOT compared OR lost ORDER BY machine")]
 
 
 def settled(svc, tx, attempt):

@@ -65,7 +65,8 @@ def back(svc, who, said):
         elif tx.run["recovered"] and not row["compared"] and not said.get("journal_lost"):
             answer = Refuse("its journal was not compared since the recovery")
         else:
-            lost = {"refuses": tx.number, "compared": True} if said.get("journal_lost") else {}
+            gone = row["lost"] or not row["compared"]
+            lost = {"refuses": tx.number, "compared": True, "lost": gone} if said.get("journal_lost") else {}
             tx.set("machines", {"machine": machine}, out=False, taken_out=False, why=None, returned_service=tx.number, **lost)
             tx.event("machine back in service", who["name"], machine=machine, journal_lost=bool(said.get("journal_lost")))
             for place in tx.all("SELECT * FROM reservations WHERE machine = %s AND released IS NULL", machine):

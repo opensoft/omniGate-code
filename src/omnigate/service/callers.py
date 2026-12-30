@@ -60,7 +60,8 @@ def over(rows, job, attempts):
     listed = rows.all("SELECT under, proof FROM listed WHERE job = %s", job["job"])
     if rows.run["recovering"] or any(row["proof"] not in ("ended", "never started") for row in listed):
         return False
-    if closing.missing(rows) and job["accepted"] <= rows.run["recovered"]:
+    earlier = job["accepted"] <= rows.run["recovered"] or any(a["rebuilt"] for a in attempts)
+    if earlier and closing.missing(rows):
         return False  # a journal that nobody has compared may show more
     known = {row["under"] for row in listed}
     return all(

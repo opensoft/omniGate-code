@@ -18,6 +18,7 @@ PARTS = {
     "evidence": Evidence, "domain": Domain, "rings": Rings,
 }
 HANDLERS = {
+    ("approval", "approval"): recovery.learned,
     ("approval", "claim"): admission.claimed,
     ("approval", "record"): results.recorded,
     ("factory", "sign_out"): choice.signed_out,
@@ -90,11 +91,11 @@ class Service:
 
     def enroll(self):
         """A row for each machine in the settings. A machine that left them keeps its row."""
-        with self.store.read() as rows:
+        with self.store.pinned(), self.store.read() as rows:
             known = {m["machine"] for m in rows.all("SELECT machine FROM machines")}
         new = [name for name in self.settings.machines if name not in known]
         if new:
-            with self.store.change() as tx:
+            with self.store.pinned(), self.store.change() as tx:
                 for name in new:
                     tx.add("machines", machine=name)
                     tx.event("machine added", machine=name)
@@ -124,7 +125,9 @@ class Service:
                 continue
             except Refused as fault:
                 log.info("%s refused %s: %s", part, call, fault)
-                continue
+                if call != "approval":
+                    continue
+                said = {}  # the job has no approval now, so a later one is new
             self.behind.pop(message["id"], None)
             HANDLERS[part, call](self, message, said)
 
@@ -135,7 +138,8 @@ class Service:
 
     def take(self, step):
         try:
-            step(self)
+            with self.store.pinned():
+                step(self)
         except Restored:
             self.notice()
         except (psycopg.Error, Silent, Stranger) as fault:

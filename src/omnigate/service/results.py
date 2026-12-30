@@ -203,6 +203,9 @@ def reported(svc, message, answer):
         if message["key"] != f"{job}:{number}" and closing.listed_of(tx, job, number, machine):
             closing.unblocked(tx, tx.set("listed", {"job": job, "number": number, "machine": machine}, out=False))
         tx.event("end confirmed", None, job, number, machine)
+        if message["key"].endswith(":late"):
+            # The factory had this copy signed out until now, whatever the records here said.
+            tx.conn.execute("DELETE FROM returned WHERE machine = %s AND job <> %s", [machine, job])
         # A lost attempt on another machine can have the same number. Its report says nothing about this copy.
         if closing.attempt_of(tx, job, number, machine):
             tx.conn.execute("UPDATE taken SET reported = true WHERE job = %s AND number = %s AND freed IS NULL", [job, number])

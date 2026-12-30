@@ -1,5 +1,6 @@
 """What becomes a job, what is refused by name, and what a repeat gets."""
 
+import json
 import time
 from copy import deepcopy
 
@@ -460,3 +461,33 @@ def test_a_long_name_keeps_nobody_waiting():
     before = time.process_time()
     assert needs({"_id" * 50_000 + "x": 1, "machine" + "_id" * 50_000: 1}, "envelope") == ["envelope.machine" + "_id" * 50_000]
     assert time.process_time() - before < 2
+
+
+ODD = [None, True, 5, 1.5, "x", [], [5], [["x"]], {}, {"a": 1}, {"a": {"b": [None]}}]
+
+
+def places(item, path=()):
+    """Every place in a request, from the outside in."""
+    yield path
+    inner = item.items() if isinstance(item, dict) else enumerate(item) if isinstance(item, list) else ()
+    for name, value in inner:
+        yield from places(value, (*path, name))
+
+
+def test_no_form_of_a_request_makes_the_service_fail(world):
+    w = world()
+    whole = w.request()
+    whole["envelope"] |= {"worker_requirements": {"capability_ids": ["fixed-command"]}, "extensions": {"a": [{"b": 1}]}}
+    token, found, number = w.people["caller"].token, [], 0
+    for path in list(places(whole))[1:]:
+        for odd in ODD:
+            number += 1
+            made = deepcopy(whole) | {"operation": f"form-{number}"}
+            inside = made
+            for step in path[:-1]:
+                inside = inside[step]
+            inside[path[-1]] = odd
+            status, said = answer(w.service, "caller", "submit", token, json.dumps(made).encode())
+            if status == 500:
+                found.append((path, odd, said))
+    assert number > 400 and not found
