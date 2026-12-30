@@ -1,6 +1,6 @@
 {
   "repository": "opensoft/openXfoundry-code",
-  "commit": "23321213c88b8b1473e9fc77b6641705096728d3",
+  "commit": "7a278cf3552b588c64d8ed2d4e0b3e1d2c24fd68",
   "license": "Apache-2.0",
   "earlier_source": {
     "repository": "opensoft/openXfactory",
@@ -63,13 +63,13 @@
     },
     {
       "source": "src/openxfoundry/compare.py",
-      "sha256": "544a7e269f39bec976f938bcb999780f489fc0716476396c8c4256c2add1d855",
+      "sha256": "a71cde273b37a5b94e642ef6f2a5a10a0103898d98c7348084422249e6873cce",
       "destination": "src/omnigate/rings/compare.py",
       "adapted": false
     },
     {
       "source": "src/openxfoundry/controls.py",
-      "sha256": "51faabc8e9de7022eb4765da7a3c6efb845c232a17cb305823109be6e1ae6478",
+      "sha256": "bcfee079358f4ed2ee2ddc0acd3707b2731f6a72dceda81acbbbccb28403f043",
       "destination": "src/omnigate/rings/controls.py",
       "adapted": false
     },
@@ -1311,7 +1311,7 @@
     },
     {
       "source": "src/openxfoundry/decisions.py",
-      "sha256": "197112ec7edfebbdf80086fae7bb668016ec5084c96de164c5962badf4e9929a",
+      "sha256": "06eaab261081b32dd0aed99601e7ffb1eabfc75227fa04b4a5aaa5214440499c",
       "destination": "src/omnigate/rings/decisions.py",
       "adapted": false
     },
@@ -1341,7 +1341,7 @@
     },
     {
       "source": "src/openxfoundry/read.mjs",
-      "sha256": "dea07e1edded5b9d5b90818b3211af6a972f08370685d5b307edd22fbd7a984d",
+      "sha256": "23844bacdd76d18b14e4ddd0c68cd1960e9570113313df9cd3f5199bb54852b0",
       "destination": "src/omnigate/rings/read.mjs",
       "adapted": false
     },
@@ -1365,7 +1365,7 @@
     },
     {
       "source": "src/openxfoundry/reservations.py",
-      "sha256": "a1148a0c04580f47b467b0dcdee6930ed4f0fabeb8050759b31d81720c0e310d",
+      "sha256": "47c2331d7455f4f3223998cacd14c31913361cb6004aac08c21ec6c36150eaa2",
       "destination": "src/omnigate/rings/reservations.py",
       "adapted": false
     },
@@ -1401,7 +1401,7 @@
     },
     {
       "source": "tests/omnigate_rings/decisions.md",
-      "sha256": "98feeac01d4776f8a1ad3e1247b276441968f0d1992687a37ea6fb3f2a2a063a",
+      "sha256": "ae607e1fa2a5edaa9ae3501a710641fe3fd5ee00defa3d55046d8e092205505f",
       "destination": "tests/rings/decisions.md",
       "adapted": false
     },
@@ -1529,6 +1529,12 @@
       "source": "tests/omnigate_rings/test_reconciliation.py",
       "sha256": "02c09ff607ed7d7b4e05682714dd4dcffbe0a95bd023b4a632aa026eeda34989",
       "destination": "tests/rings/test_reconciliation.py",
+      "adapted": true
+    },
+    {
+      "source": "tests/omnigate_rings/test_regressions.py",
+      "sha256": "918bd7995111dde0796cff849899f57d7914631dc386a471a93599bb2208c0f3",
+      "destination": "tests/rings/test_regressions.py",
       "adapted": true
     },
     {

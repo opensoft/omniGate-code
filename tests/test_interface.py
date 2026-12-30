@@ -46,6 +46,11 @@ def test_a_component_checks_one_example():
         ring_rules.compare(changed, report)
     with pytest.raises(ring_rules.Invalid):
         ring_rules.replay("{}")
+    malformed = deepcopy(sample)
+    malformed["events"][0]["request"]["payload"]["extra"] = 1
+    for reader in (ring_rules.run, ring_rules.independent):
+        with pytest.raises(ring_rules.Invalid):
+            reader(malformed)
 
 
 def test_all_examples():
