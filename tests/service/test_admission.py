@@ -381,7 +381,7 @@ def test_a_character_that_cannot_be_kept_is_refused(world, text):
     made["inputs"]["text"] = text
     raw = json.dumps(made).encode()
     status, said = answer(w.service, "caller", "submit", w.people["caller"].token, raw)
-    assert (status, said["class"]) == (422, "refused")
+    assert (status, said["class"]) == (422, "refused") and "not usable JSON" in said["reason"]
 
 
 def test_a_claim_that_is_confirmed_after_a_stop_gets_its_outcome(world):

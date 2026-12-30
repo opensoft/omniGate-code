@@ -121,6 +121,12 @@ def covered(svc, kind, facts):
     return listed & tested & ready & fitting
 
 
+def qualified(at, facts):
+    if facts.profile["qualified"] and facts.profile["expires"] > at:
+        return []
+    return ["the profile is not qualified for this command"]
+
+
 def proven(svc, at, machine, job, facts):
     """Why the evidence of this machine does not allow level 1 for this job."""
     evidence, escape = facts.evidence, facts.evidence["escape"]
@@ -144,8 +150,7 @@ def proven(svc, at, machine, job, facts):
     waits = evidence["update_waits_since"]
     if waits and moments.age(waits, at) >= limits["update_days"] * DAY:
         wrong.append("a security update has waited too long")
-    if not facts.profile["qualified"] or facts.profile["expires"] <= at:
-        wrong.append("the profile is not qualified for this command")
+    wrong += qualified(at, facts)
     if not covered(svc, svc.settings.machines[machine], facts):
         wrong.append("no listed executor was tested on this machine")
     return wrong

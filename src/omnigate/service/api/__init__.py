@@ -15,6 +15,7 @@ from ..records.store import Restored
 
 log = logging.getLogger(__name__)
 MOST = 4 * 1024 * 1024
+JOURNAL = 64 * 1024 * 1024      # a machine may have a long history
 STATUS = {200: "OK", 403: "Forbidden", 409: "Conflict", 422: "Unprocessable Content", 500: "Internal Server Error", 503: "Service Unavailable"}
 WAYS = {
     "caller": {
@@ -38,7 +39,7 @@ READS = {"status", "evidence", "receipt", "capabilities", "look", "show", "permi
 
 def answer(svc, way, operation, token, raw):
     """One request. Returns the status and the answer, whatever happens."""
-    said = None
+    said = who = None
     try:
         calls = WAYS.get(way, {})
         try:
@@ -59,7 +60,9 @@ def answer(svc, way, operation, token, raw):
             wrong = problem(way, {operation: said})
             if wrong:
                 raise Refuse("the request has the wrong form", field=wrong[0])
-        return 200, calls[operation](svc, who, said)
+        return 200, told(svc, way, operation, who, said, calls[operation](svc, who, said))
+    except Refuse as fault:
+        return fault.status, told(svc, way, operation, who, said, fault.body)
     except Answer as fault:
         return fault.status, fault.body
     except (Silent, Stranger):
@@ -80,6 +83,24 @@ def answer(svc, way, operation, token, raw):
     return fault.status, fault.body
 
 
+def told(svc, way, operation, who, said, body):
+    """At each contact, a machine also hears whether its work goes on."""
+    if way != "host" or who is None or who["name"] not in svc.settings.machines or "attempts" in body:
+        return body
+    running = contact.reported(operation, said) if body["class"] == "accepted" else set()
+    but = None
+    if body.get("do") == "start":  # that is what this machine hears about this one
+        shown = said["permit"]["body"]
+        but = (shown["job"], shown["attempt"])
+    try:
+        found = contact.standing(svc, who["name"], running, but)
+    except Exception:
+        # The answer itself counts more. The next contact tells the rest.
+        log.exception("%s: whether the work goes on is not known", who["name"])
+        return body
+    return body | {"attempts": found} if found else body
+
+
 def named(said):
     """The job that a failed request was about, and where its state can be seen."""
     found = {"look": "status"}
@@ -98,9 +119,10 @@ def application(svc):
         try:
             size = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
-            size = MOST + 1
-        if environ["REQUEST_METHOD"] != "POST" or not 0 <= size <= MOST:
-            status, said = 422, Refuse("send a POST with at most 4 MiB").body
+            size = -1
+        most = JOURNAL if (way, operation) == ("host", "journal") else MOST
+        if environ["REQUEST_METHOD"] != "POST" or not 0 <= size <= most:
+            status, said = 422, Refuse(f"send a POST with at most {most // 1024 // 1024} MiB").body
         else:
             raw = environ["wsgi.input"].read(size)
             status, said = answer(svc, way, operation, token if scheme == "Bearer" else "", raw)

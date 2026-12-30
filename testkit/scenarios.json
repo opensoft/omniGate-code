@@ -54,6 +54,7 @@
     {
      "name": "A test is given a key",
      "tests": [
+      "test_mark.py::test_a_key_that_lies_there_before_the_first_start_is_not_used",
       "test_start.py::test_a_supplied_signing_key_is_refused"
      ]
     },
@@ -77,13 +78,15 @@
     {
      "name": "A job asks for an agent",
      "tests": [
-      "test_admission.py::test_a_job_with_an_agent_is_refused"
+      "test_admission.py::test_a_job_with_an_agent_is_refused",
+      "test_admission.py::test_a_need_in_the_envelope_is_refused_by_name"
      ]
     },
     {
      "name": "A request names who runs it",
      "tests": [
-      "test_admission.py::test_a_request_that_names_who_runs_it_is_refused"
+      "test_admission.py::test_a_request_that_names_who_runs_it_is_refused",
+      "test_admission.py::test_a_need_in_the_envelope_is_refused_by_name"
      ]
     },
     {
@@ -95,7 +98,8 @@
     {
      "name": "A job states a need that has no rule yet",
      "tests": [
-      "test_admission.py::test_a_need_without_a_rule_is_refused"
+      "test_admission.py::test_a_need_without_a_rule_is_refused",
+      "test_admission.py::test_a_need_in_the_envelope_is_refused_by_name"
      ]
     },
     {
@@ -130,7 +134,8 @@
     {
      "name": "The Foundry owner decides a level",
      "tests": [
-      "test_isolation.py::test_level_one_lets_only_this_job_go"
+      "test_isolation.py::test_level_one_lets_only_this_job_go",
+      "test_isolation.py::test_level_one_places_a_job_whatever_was_missing"
      ]
     },
     {
@@ -367,7 +372,8 @@
     {
      "name": "Two machines report one worker copy",
      "tests": [
-      "test_choice.py::test_a_copy_that_two_machines_report"
+      "test_choice.py::test_a_copy_that_two_machines_report",
+      "test_choice.py::test_a_lost_journal_does_not_give_a_doubled_copy_away"
      ]
     },
     {
@@ -480,7 +486,8 @@
     {
      "name": "The factory answers too late",
      "tests": [
-      "test_choice.py::test_a_late_sign_out_is_signed_in_once"
+      "test_choice.py::test_a_late_sign_out_is_signed_in_once",
+      "test_choice.py::test_a_sign_out_after_the_confirmed_end_is_signed_in_once"
      ]
     }
    ]
@@ -820,7 +827,7 @@
     {
      "name": "Two changes become final at nearly the same time",
      "tests": [
-      "test_mark.py::test_one_lost_change_is_enough"
+      "test_mark.py::test_a_restore_between_two_changes_at_once"
      ]
     },
     {
@@ -873,7 +880,8 @@
     {
      "name": "A machine has lost its journal",
      "tests": [
-      "test_recovery.py::test_a_machine_without_a_journal"
+      "test_recovery.py::test_a_machine_without_a_journal",
+      "test_recovery.py::test_a_journal_that_is_lost_in_a_recovery_is_shown_as_missing"
      ]
     },
     {

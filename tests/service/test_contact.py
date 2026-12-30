@@ -127,3 +127,35 @@ def test_the_owners_pause_does_not_hide_that_authority_has_ended(world, action, 
     if withdrawn:
         w.parts.rings.unreleased.add(job)
     assert told(machine, job)["do"] == ("go on" if action == "pause" and not withdrawn else "stop")
+
+
+def test_every_contact_tells_a_machine_whether_to_go_on(world):
+    w = world()
+    job, machine, entry = running(w)
+    spot = {"job": job, "number": 1}
+
+    def heard(operation, body):
+        status, said = machine.call(operation, body)
+        assert status in (200, 422)
+        return [(a["job"], a["do"]) for a in said.get("attempts", [])]
+
+    result = machine.work(entry)
+    wrong = result | {"attempt": {"job": "job-other", "number": 1}}
+    contacts = [("started", spot), ("next", {}), ("result", wrong), ("journal", {"entries": []}), ("permit", spot)]
+    assert [heard(*one) for one in contacts] == [[(job, "go on")]] * len(contacts)
+    w.stop(job)
+    assert [heard(*one) for one in contacts] == [[(job, "stop")]] * len(contacts)
+    machine.report_end(entry)
+    assert heard("next", {}) == [] and heard("started", spot) == [(job, "stop")]
+
+
+def test_a_health_report_from_the_future_does_not_stay(world):
+    w = world()
+    m1, m2 = w.machines["m1"], w.machines["m2"]
+    own = list(m2.copies)
+    early = m2.report | {"at": "2099-01-01T00:00:00Z", "copies": [*own, m1.copies[0]]}
+    assert m2.call("health", {"report": early, "attempts": []})[0] == 200
+    assert w.events("health report from the future")[0]["machine"] == "m2"
+    m2.health()
+    (row,) = w.rows("SELECT * FROM machines WHERE machine = 'm2'")
+    assert row["report"]["at"] == w.clock.now() and row["report"]["copies"] == own

@@ -227,3 +227,46 @@ def _():
 def _():
     real = placement.options
     placement.options = lambda svc, job: [(m, p) for m, p in real(svc, job) if svc.settings.machines[m] == "linux"]
+
+
+# What the independent review of the first version found, so that it cannot come back.
+
+
+@broken("other-work", "test_release.py::test_whatever_ends_before_the_redemption_stops_it[kind of work]", "does not ask again which work the ring permits")
+def _():
+    authority.permitted = lambda record, ring, data: []
+
+
+@broken("hidden-loss", "test_recovery.py::test_a_journal_that_is_lost_in_a_recovery_is_shown_as_missing", "does not say that a journal is lost")
+def _():
+    closing.missing = lambda rows: [m["machine"] for m in rows.all("SELECT machine FROM machines WHERE NOT compared")]
+
+
+@broken("used-approval", "test_recovery.py::test_an_approval_that_lost_work_may_have_used_is_not_a_new_one[False]", "takes an approval from before a recovery for a new one")
+def _():
+    recovery.approvals = lambda svc, names: {}
+
+
+@broken("early-reader", "test_mark.py::test_nobody_acts_on_a_change_before_its_mark_has_moved", "acts on a change before its mark has moved")
+def _():
+    store.Store.settle = lambda self, run: None
+
+
+@broken("one-bad-call", "test_results.py::test_a_part_that_never_answers_about_one_job_does_not_keep_the_others", "waits for one call before it makes the others")
+def _():
+    class Forgets(dict):
+        def __setitem__(self, name, value):
+            pass
+
+    real = app.Service.send
+
+    def send(self):
+        self.behind = Forgets()
+        real(self)
+    app.Service.send = send
+    app.STEPS = tuple(send if step is real else step for step in app.STEPS)
+
+
+@broken("hasty-stop", "test_recovery.py::test_a_stop_in_the_freeze_is_not_confirmed_before_the_comparison", "confirms a stop before anybody has compared the records")
+def _():
+    callers.over = lambda rows, job, attempts: all(a["proof"] or a["closed"] == "never started" for a in attempts if not a["rebuilt"])

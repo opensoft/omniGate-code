@@ -163,3 +163,8 @@ def test_a_request_that_is_too_large(http):
     w, ask = http
     conn_status = ask("POST", "/caller/submit", w.people["caller"].token, b"", **{"Content-Length": "99999999"})[0]
     assert conn_status == 422
+
+
+def test_a_long_journal_may_be_sent(http):
+    _, ask = http
+    assert ask("POST", "/host/journal", None, b" " * (5 * 1024 * 1024))[0] == 403, "it was read, and nobody sent it"

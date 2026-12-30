@@ -248,6 +248,8 @@ def store(svc, who, said, digest, covered, approval):
         answer = {"class": "accepted", "job": job, "operation": said["operation"]}
         if known is None:
             level = isolation.level(record["facts"])
+            # A stop from a freeze was meant for an earlier job with this ID, which nobody found.
+            tx.conn.execute("DELETE FROM stops WHERE job = %s AND scope = %s", [job, who["scope"]])
             tx.add(
                 "jobs", job=job, accepted=tx.number, scope=who["scope"], digest=covered, request=said,
                 ring=record["ring"], level=level, waits=None if level else "the Foundry owner decides its isolation level",

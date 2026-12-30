@@ -155,17 +155,21 @@ class Store:
         with self.connection() as conn, conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             run = conn.execute("SELECT * FROM run").fetchone()
-            if run["run"] != self.mark.run:
-                raise Restored
             self.settle(run)
             yield Rows(conn, run)
 
     def settle(self, run):
-        """Whoever read a change may act on it, so its mark moves first."""
-        if run["change"] > (self.mark.change or 0):
-            with self.one:
-                if run["recovery"] == self.mark.recovery:
-                    self.mark.move(run["change"])
+        """Whoever reads a change may act on it, so its mark moves first. An older database is a restored one."""
+        mark = self.mark
+        if (run["run"], run["recovery"], run["change"]) == (mark.run, mark.recovery, mark.change):
+            return
+        with self.one:
+            # No change of this service is on its way now, so both sides have to agree.
+            with self.connection() as conn:
+                now = conn.execute("SELECT * FROM run").fetchone()
+            if now["run"] != mark.run or now["recovery"] != mark.recovery or now["change"] < (mark.change or 0):
+                raise Restored
+            mark.move(now["change"])
 
 
 def schema():

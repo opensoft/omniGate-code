@@ -50,6 +50,7 @@ class Service:
             named.append(("parts.clock", asked))
             clock = clock or asked
         self.clock = clock or moments.System()
+        self.behind = {}    # calls without a usable answer, and when each was tried last
         start.identities(named)
         self.mark = Mark(settings.state)
         self.store = Store(settings.database, self.mark, self.clock)
@@ -79,9 +80,13 @@ class Service:
                     start.recover(self.store, self.mark, self.clock, why)
                 except start.Foreign:
                     log.error("the database belongs to another test run, so nothing goes on")
+                else:
+                    self.enroll()
 
     def recover(self, why):
-        return start.recover(self.store, self.mark, self.clock, why)
+        number = start.recover(self.store, self.mark, self.clock, why)
+        self.enroll()
+        return number
 
     def enroll(self):
         """A row for each machine in the settings. A machine that left them keeps its row."""
@@ -103,6 +108,8 @@ class Service:
         with self.store.read() as rows:
             waiting = rows.all("SELECT * FROM messages WHERE confirmed IS NULL ORDER BY id")
             recovering = rows.run["recovering"]
+        # A call that failed goes behind the others, or it would keep them all from this part.
+        waiting.sort(key=lambda message: (self.behind.get(message["id"], 0), message["id"]))
         silent = set()
         for message in waiting:
             part, call = message["part"], message["call"]
@@ -113,10 +120,12 @@ class Service:
             except (Silent, Stranger) as fault:
                 log.info("%s", fault)
                 silent.add(part)
+                self.behind[message["id"]] = max(self.behind.values(), default=0) + 1
                 continue
             except Refused as fault:
                 log.info("%s refused %s: %s", part, call, fault)
                 continue
+            self.behind.pop(message["id"], None)
             HANDLERS[part, call](self, message, said)
 
     def work(self):

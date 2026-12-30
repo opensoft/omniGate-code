@@ -257,3 +257,37 @@ def test_a_result_that_cannot_be_kept_is_refused_and_noted(world):
     assert w.events("unusable request")[0]["who"] == machine.name and attempt(w, job)["state"] == "open"
     del entry["result"]["output"]["content"]
     assert machine.report_result(entry)["result"] == "waiting"
+
+
+def test_a_part_that_never_answers_about_one_job_does_not_keep_the_others(world):
+    w = world()
+    first, m1, one = running(w)
+    second, m2, two = running(w)
+    real = w.parts.domain.check
+    w.parts.domain.check = lambda body: {"state": "what?"} if body["job"] == first else real(body)
+    for machine, entry in ((m1, one), (m2, two)):
+        finish(w, machine, entry)
+    w.work(2)
+    assert w.status(first)["state"] == "held" and w.status(second)["state"] == "verified"
+    del w.parts.domain.check
+    w.work(2)
+    assert w.status(first)["state"] == "verified"
+
+
+def test_a_result_under_a_profile_that_is_no_longer_qualified(world):
+    w = world()
+    job, machine, entry = running(w)
+    w.parts.factory.profiles["text-worker"].update(qualified=False)
+    assert finish(w, machine, entry)["result"] == "refused"
+    assert attempt(w, job)["state"] == "held" and "qualified" in results(w, job)[0][1]
+
+
+def test_the_records_say_who_is_waited_for(world):
+    w = world()
+    job, machine, entry = running(w)
+    machine.health(online=False)
+    finish(w, machine, entry)
+    assert attempt(w, job)["held"].startswith("the ring rules ask to wait")
+    machine.health()
+    w.work(2)
+    assert w.status(job)["state"] == "verified"

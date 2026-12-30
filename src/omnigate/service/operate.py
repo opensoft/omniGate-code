@@ -71,6 +71,8 @@ def back(svc, who, said):
             for place in tx.all("SELECT * FROM reservations WHERE machine = %s AND released IS NULL", machine):
                 closing.release(tx, place["job"], place["number"], machine, "the machine was checked")
             tx.conn.execute("UPDATE listed SET proof = 'checked' WHERE machine = %s AND proof IS NULL", [machine])
+            for lost in tx.all("SELECT * FROM listed WHERE machine = %s", machine):
+                closing.unblocked(tx, lost)
             for row in tx.all(
                 "SELECT t.job, t.number FROM taken t JOIN attempts a USING (job, number) WHERE a.machine = %s AND t.freed IS NULL",
                 machine,

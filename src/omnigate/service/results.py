@@ -85,7 +85,7 @@ def judge(svc, tx, attempt, body, facts):
         wrong = ["the job is not known well enough"]
     if not wrong and not facts.silent:
         machine = tx.one("SELECT * FROM machines WHERE machine = %s", attempt["machine"])
-        wrong = authority.current(svc, tx.at, job, attempt, machine, facts, stop=False)
+        wrong = authority.current(svc, tx.at, job, attempt, machine, facts, stop=False) + authority.qualified(tx.at, facts)
     return ("refused", wrong[0]) if wrong else ("waiting", None)
 
 
@@ -160,7 +160,7 @@ def refused(svc, tx, attempt, job, facts, answer):
     if answer["state"] == "rejected":
         return "the responsible domain rejected it"
     machine = tx.one("SELECT * FROM machines WHERE machine = %s", attempt["machine"])
-    wrong = authority.current(svc, tx.at, job, attempt, machine, facts, stop=False)
+    wrong = authority.current(svc, tx.at, job, attempt, machine, facts, stop=False) + authority.qualified(tx.at, facts)
     if wrong:
         return wrong[0]
     record = attempt["record"] | {"expires": facts.approval["expires"]}
@@ -170,6 +170,7 @@ def refused(svc, tx, attempt, job, facts, answer):
         [authority.hold_of(record, facts, svc)], gates,
     )
     if decision.outcome == "wait":
+        closing.hold(svc, tx, attempt, f"the ring rules ask to wait: {decision.reason}", quiet=True)
         return "wait"
     return None if decision.granted else f"the ring rules say {decision.reason}"
 
@@ -198,14 +199,13 @@ def reported(svc, message, answer):
         return False
     job, number = message["job"], message["number"]
     with svc.store.change() as tx:
-        tx.conn.execute("UPDATE taken SET reported = true WHERE job = %s AND number = %s AND freed IS NULL", [job, number])
-        if message["key"] != f"{job}:{number}":
-            tx.conn.execute(
-                "UPDATE listed SET out = false WHERE job = %s AND number = %s AND machine = %s",
-                [job, number, message["body"]["machine"]],
-            )
-        tx.event("end confirmed", None, job, number)
-        if closing.attempt_of(tx, job, number):
+        machine = message["body"]["machine"]
+        if message["key"] != f"{job}:{number}" and closing.listed_of(tx, job, number, machine):
+            closing.unblocked(tx, tx.set("listed", {"job": job, "number": number, "machine": machine}, out=False))
+        tx.event("end confirmed", None, job, number, machine)
+        # A lost attempt on another machine can have the same number. Its report says nothing about this copy.
+        if closing.attempt_of(tx, job, number, machine):
+            tx.conn.execute("UPDATE taken SET reported = true WHERE job = %s AND number = %s AND freed IS NULL", [job, number])
             closing.free(tx, job, number)
         return svc.confirm(tx, message, answer)
 

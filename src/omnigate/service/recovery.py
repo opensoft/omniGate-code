@@ -23,12 +23,17 @@ STEPS = {
 def compare(svc):
     """One pass. It does nothing while a part is silent, and repeating it changes nothing."""
     with svc.store.read() as rows:
-        journals = rows.all("SELECT 1 FROM machines WHERE journal IS NOT NULL AND NOT compared")
+        journals = rows.all("SELECT journal FROM machines WHERE journal IS NOT NULL AND NOT compared")
         during = rows.run["recovering"]
         if not rows.run["recovered"] or not (journals or during and not rows.run["compared"]):
             return
+        known = {job["job"]: job["ended"] for job in rows.all("SELECT job, ended FROM jobs")}
     try:
         claims, signouts = svc.approval.claims(), svc.factory.open()
+        named = {entry["job"] for row in journals for entry in row["journal"].get("entries", [])}
+        if during:
+            named |= {claim["job"] for claim in claims} | {signout["job"] for signout in signouts} | set(known)
+        used = approvals(svc, sorted(name for name in named if not known.get(name)))
     except (Silent, Stranger, Refused):
         return
     with svc.store.change() as tx:
@@ -39,6 +44,7 @@ def compare(svc):
             for entry in row["journal"].get("entries", []):
                 worked(svc, tx, row["machine"], entry)
                 proven += [(row["machine"], entry)] if entry.get("proof") else []
+            proven += [(row["machine"], later) for later in row["journal"].get("proofs", [])]
             tx.set("machines", {"machine": row["machine"]}, compared=True)
             tx.event("journal compared", machine=row["machine"], lost=bool(row["journal"].get("lost")))
         # Later on, a sign-out that is on its way would look like a lost one.
@@ -50,14 +56,33 @@ def compare(svc):
         shown = {(s["job"], s["number"], s["machine"]) for s in signouts}
         for row in tx.all("SELECT * FROM listed WHERE out"):
             if (row["job"], row["number"], row["machine"]) not in shown:
-                tx.set("listed", {"job": row["job"], "number": row["number"], "machine": row["machine"]}, out=False)
+                closing.unblocked(
+                    tx, tx.set("listed", {"job": row["job"], "number": row["number"], "machine": row["machine"]}, out=False)
+                )
         for row in tx.all("SELECT * FROM stops ORDER BY at"):
             job = tx.one("SELECT * FROM jobs WHERE job = %s AND scope = %s", row["job"], row["scope"])
             if job and not job["stop"]:
                 closing.stop(svc, tx, job, row["who"])
+        for name, approval in used.items():
+            if tx.one("SELECT 1 FROM jobs WHERE job = %s", name):
+                # Work that the records have lost may have used it, so it never counts as a new one.
+                tx.conn.execute(
+                    "INSERT INTO approvals (approval, job, added) VALUES (%s, %s, 0) ON CONFLICT DO NOTHING", [approval, name]
+                )
         if not tx.run["compared"]:
             tx.conn.execute("UPDATE run SET compared = true")
             tx.event("claims and sign-outs compared", claims=len(claims), signouts=len(signouts))
+
+
+def approvals(svc, names):
+    """The present approval of each job. A job without one is left out."""
+    found = {}
+    for name in names:
+        try:
+            found[name] = svc.approval.approval(name)["approval"]
+        except Refused:
+            continue
+    return found
 
 
 def claimed(tx, claim):
@@ -105,12 +130,22 @@ def enlist(svc, tx, name, number, machine, lost, **more):
         return tx.set("listed", {"job": name, "number": number, "machine": machine}, **more) if more else None
     job = tx.one("SELECT * FROM jobs WHERE job = %s", name) or lost_job(tx, name)
     held = holder(tx, job, "the database has lost records of this job", number)
-    tx.add("listed", job=name, number=number, under=held["number"], machine=machine, lost=lost, **more)
+    row = tx.one("SELECT * FROM machines WHERE machine = %s", machine)
+    if row is None:
+        # The operator has to name it too, and only a check of it can free what it has.
+        row = tx.add("machines", machine=machine)
+        tx.event("machine added", machine=machine, why="a comparison names it")
+    checked = not row["out"] and (row["returned_service"] or 0) > tx.run["recovered"]
+    tx.add(
+        "listed", job=name, number=number, under=held["number"], machine=machine, lost=lost,
+        **({"proof": "checked"} if checked else {}), **more,
+    )
     tx.event("lost records found", None, name, number, machine, lost=lost)
     taken = tx.one(
         "SELECT 1 FROM reservations WHERE job = %s AND number = %s AND machine = %s AND released IS NULL", name, number, machine
     )
-    if not taken:
+    # An operator who checked this machine since, or took it away, has freed its places.
+    if not (taken or checked or row["taken_out"]):
         charge = svc.settings.charge
         ring = job["ring"]
         tx.add(
@@ -178,6 +213,12 @@ def confirm(svc, who, said):
                 "UPDATE jobs SET confirm = true, waits = 'the right person has to confirm that it may continue' WHERE ended IS NULL"
             )
             tx.event("comparison confirmed", who["name"], machines=states)
+            tx.run["recovering"] = False
+            for job in tx.all(
+                "SELECT * FROM jobs j WHERE stop IS NOT NULL AND ended IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.job = j.job AND a.state <> 'closed')"
+            ):
+                closing.finish(svc, tx, job, "stopped")
     if answer:
         raise answer
     return {"class": "accepted"}

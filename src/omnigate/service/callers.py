@@ -40,8 +40,6 @@ def status(svc, who, said):
     with svc.store.read() as rows:
         job = visible(rows, who, said["job"])
         attempts = rows.all("SELECT * FROM attempts WHERE job = %s ORDER BY number", job["job"])
-        unproven = rows.one("SELECT count(*) AS n FROM listed WHERE job = %s AND proof IS NULL", job["job"])["n"]
-        over = all(a["closed"] == "never started" or a["proof"] for a in attempts if not a["rebuilt"]) and not unproven
         result = rows.one("SELECT * FROM results WHERE job = %s AND state = 'verified'", job["job"])
         state = job["ended"] or next((a["state"] for a in attempts if a["state"] != "closed"), "waits")
         why = placement.waiting(rows, job) if state == "waits" else None
@@ -49,12 +47,25 @@ def status(svc, who, said):
             "class": "accepted", "job": job["job"], "state": state,
             "why": why or ("no machine can take it now" if state == "waits" else None),
             "attempts": len(attempts),
-            "stop": {"requested": job["stop"], "confirmed": bool(job["stop"]) and over},
+            "stop": {"requested": job["stop"], "confirmed": bool(job["stop"]) and over(rows, job, attempts)},
             "outcome": {
                 "verified": bool(result), "exit": result["body"]["exit"] if result else None,
                 "recorded": job["recorded"], "use_approved": job["used"],
             },
         }
+
+
+def over(rows, job, attempts):
+    """Whether no work of this job can be left: only a machine's proof shows it, or that nothing started."""
+    listed = rows.all("SELECT under, proof FROM listed WHERE job = %s", job["job"])
+    if rows.run["recovering"] or any(row["proof"] not in ("ended", "never started") for row in listed):
+        return False
+    if closing.missing(rows) and job["accepted"] <= rows.run["recovered"]:
+        return False  # a journal that nobody has compared may show more
+    known = {row["under"] for row in listed}
+    return all(
+        a["number"] in known if a["rebuilt"] else a["closed"] == "never started" or a["proof"] for a in attempts
+    )
 
 
 def evidence(svc, who, said):

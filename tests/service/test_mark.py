@@ -58,9 +58,40 @@ def test_a_database_that_is_newer_than_the_mark_is_a_plain_restart(world):
     w.job()
     w.restart()
     assert (run(w)["recovery"], run(w)["recovering"]) == (1, False)
+    assert w.service.mark.change == run(w)["change"], "the mark catches up before anything leaves"
 
 
-@scenario("The database is restored to an earlier time", "Two changes become final at nearly the same time")
+@scenario("Two changes become final at nearly the same time")
+def test_a_restore_between_two_changes_at_once(world):
+    """Both threads wait at the same gate. The numbers follow the order in which the changes became final."""
+    w = world()
+    gate, copies = threading.Barrier(2), []
+    real = w.service.store.committed
+
+    def committed(run):
+        if not copies:
+            copies.append((run["change"], w.server.copy(w.database)))
+        real(run)
+
+    def change(name):
+        gate.wait()
+        with w.service.store.change() as tx:
+            tx.event(name)
+
+    w.service.store.committed = committed
+    w.service.store.idle.clear()
+    threads = [threading.Thread(target=change, args=(name,)) for name in ("one", "two")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    (number, saved), last = copies[0], w.service.mark.change
+    assert last == number + 1
+    w.restore(saved)
+    assert run(w)["recovering"] and run(w)["recovery"] == 2
+
+
+@scenario("The database is restored to an earlier time")
 def test_one_lost_change_is_enough(world):
     w = world()
     w.job()
@@ -111,6 +142,14 @@ def test_a_stop_between_the_file_and_the_database(world):
 @scenario("The mark was restored too")
 def test_the_operator_reports_a_restore_that_nothing_shows(world):
     w = world()
+    mark = w.folder / "state" / "mark.json"
+    kept = mark.read_bytes()
+    saved = w.backup()
+    job = w.job()
+    w.restore(saved, start=False)
+    mark.write_bytes(kept)
+    w.start()
+    assert not run(w)["recovering"] and not w.rows("SELECT * FROM jobs") and job, "nothing shows it"
     status, said = w.operator("restored")
     assert status == 200 and said["recovery"] == 2
     assert run(w)["recovering"] and w.service.mark.recovery == 2
@@ -178,6 +217,7 @@ def test_a_key_that_lies_there_before_the_first_start_is_not_used(world):
 def test_a_database_of_another_run_put_in_place_is_left_alone(world):
     w, other = world(), world()
     copy = other.backup()
+    w.job()
     w.server.restore(w.database, copy)
     for _ in range(2):
         assert w.submit()[0] in (500, 503)

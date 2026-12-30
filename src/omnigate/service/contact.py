@@ -11,19 +11,37 @@ def health(svc, who, said):
     running = {(a["job"], a["number"]) for a in said["attempts"] if a["running"]}
     with svc.store.change() as tx:
         old = tx.one("SELECT * FROM machines WHERE machine = %s", machine)
-        # A report that was delayed on its way does not replace a newer one.
-        newer = old["report"] is None or old["report"]["at"] <= report["at"]
+        # A report that was delayed on its way does not replace a newer one, and none comes from the future.
+        early = moments.age(tx.at, report["at"]) > moments.EARLY
+        newer = not early and (old["report"] is None or old["report"]["at"] <= report["at"])
+        if early:
+            tx.event("health report from the future", machine, machine=machine, at=report["at"])
         row = tx.set("machines", {"machine": machine}, contact=tx.at, **({"report": report, "reported": tx.at} if newer else {}))
         tx.conn.execute("DELETE FROM returned WHERE machine = %s AND copies <> %s", [machine, closing.copies(row)])
+        send = "journal" if row["journal"] is None and not row["compared"] and tx.run["recovered"] else None
+    answers = standing(svc, machine, running)
+    return {"class": "accepted", "attempts": answers, "out_of_service": row["out"]} | ({"send": send} if send else {})
+
+
+def standing(svc, machine, running=frozenset(), but=None):
+    """Go on or stop, for each attempt that the machine reports or has here."""
     with svc.store.read() as rows:
         here = {
             (a["job"], a["number"]) for a in rows.all(
                 "SELECT * FROM attempts WHERE machine = %s AND state <> 'closed'", machine
             ) if closing.redeemed(rows, a) and not a["proof"]
         }
-        send = "journal" if row["journal"] is None and not row["compared"] and rows.run["recovered"] else None
-    answers = [attend(svc, machine, *spot, spot in running) for spot in sorted(running | here)]
-    return {"class": "accepted", "attempts": answers, "out_of_service": row["out"]} | ({"send": send} if send else {})
+    return [attend(svc, machine, *spot, spot in running) for spot in sorted((running | here) - {but})]
+
+
+def reported(operation, said):
+    """What a machine shows as running, beside its health report."""
+    if operation == "started":
+        return {(said["job"], said["number"])}
+    if operation == "journal":
+        entries = said.get("entries", [])
+        return {(e["job"], e["number"]) for e in entries if "input received" in e["steps"] and not e.get("proof")}
+    return set()
 
 
 def attend(svc, machine, job, number, running):

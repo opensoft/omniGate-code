@@ -28,6 +28,7 @@ def blocked(w, machine, copy):
     _, _, entry = placed(w)
     said = machine.redeem(entry, machine.choose(entry) | {"copy": copy})
     machine.give_back(entry)
+    w.stop(entry["job"])
     return said["do"] == "choose again"
 
 

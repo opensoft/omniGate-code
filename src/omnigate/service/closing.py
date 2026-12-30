@@ -89,8 +89,8 @@ def report_end(tx, job, number, machine, worker, copy, more=""):
 
 
 def finish(svc, tx, job, how):
-    if job["ended"]:
-        return
+    if job["ended"] or how == "stopped" and tx.run["recovering"]:
+        return  # the comparison may still find work of a stopped job
     tx.set("jobs", {"job": job["job"]}, ended=how, waits=None, confirm=False)
     tx.event("job ended", job=job["job"], how=how)
     if job["claimed"]:
@@ -167,11 +167,12 @@ def prove(svc, tx, machine, job, number, proof):
     shown = genuine(proof)
     attempt = attempt_of(tx, job, number, machine)
     lost = listed_of(tx, job, number, machine)
-    if attempt is None and lost is None:
-        tx.event("proof for an unknown attempt", machine, job, None, machine, proof=proof)
-        return False
     if shown is None:
         tx.event("no proof", machine, job, number, machine, proof=proof)
+        return False
+    keep_for_comparison(tx, machine, job, number, proof)
+    if attempt is None and lost is None:
+        tx.event("proof for an unknown attempt", machine, job, number, machine, proof=proof)
         return False
     how, clean = shown
     if how == "never started" and attempt and attempt["started"]:
@@ -179,7 +180,7 @@ def prove(svc, tx, machine, job, number, proof):
         return False
     tx.event("proof", machine, job, number, machine, what=how, clean=clean)
     if lost and clean and lost["proof"] is None:
-        tx.set("listed", {"job": job, "number": number, "machine": machine}, proof=how)
+        unblocked(tx, tx.set("listed", {"job": job, "number": number, "machine": machine}, proof=how))
     if attempt:
         first = attempt["proof"] or how
         attempt = tx.set("attempts", key(attempt), proof=first, clean=attempt["clean"] or clean)
@@ -189,6 +190,28 @@ def prove(svc, tx, machine, job, number, proof):
         settled(svc, tx, attempt)
         free(tx, job, number)
     return True
+
+
+def keep_for_comparison(tx, machine, job, number, proof):
+    """A proof that comes after the journal and before the comparison belongs to the journal."""
+    row = tx.one("SELECT journal, compared FROM machines WHERE machine = %s", machine)
+    if row and row["journal"] and not row["compared"]:
+        more = [*row["journal"].get("proofs", []), {"job": job, "number": number, "proof": proof}]
+        tx.set("machines", {"machine": machine}, journal=row["journal"] | {"proofs": more})
+
+
+def unblocked(tx, lost):
+    """A listed attempt no longer blocks its worker copy. That is news for the jobs that came back."""
+    if lost["worker"] and lost["proof"] and not lost["out"]:
+        tx.conn.execute("DELETE FROM returned WHERE machine = %s AND job <> %s", [lost["machine"], lost["job"]])
+
+
+def missing(rows):
+    """The machines whose journal was not compared since the last recovery, or is lost."""
+    if not rows.run["recovered"]:
+        return []
+    found = rows.all("SELECT machine FROM machines WHERE NOT compared OR refuses > %s ORDER BY machine", rows.run["recovered"])
+    return [row["machine"] for row in found]
 
 
 def settled(svc, tx, attempt):

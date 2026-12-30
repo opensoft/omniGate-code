@@ -9,8 +9,6 @@ from .answers import Conflict, Forbid, Refuse
 from .identity import signed
 from .ports import Refused, Silent, Stranger
 
-EARLY = 5  # seconds by which the clock of a machine may be ahead
-
 
 class Again(Exception):
     """Only something that can still come is missing."""
@@ -102,7 +100,7 @@ def proof(svc, machine, body, nonce, shown):
         raise Forbid("the host proof has no usable time", **stop) from fault
     except (Silent, Stranger, Refused) as fault:
         raise Refuse(f"the host proof cannot be checked ({fault})", **stop) from fault
-    if not -EARLY <= age <= svc.settings.limits["proof_seconds"]:
+    if not -moments.EARLY <= age <= svc.settings.limits["proof_seconds"]:
         raise Forbid("the host proof is too old", **stop)
     if not real:
         raise Forbid("the host proof is not genuine", **stop)

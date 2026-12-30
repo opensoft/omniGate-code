@@ -8,6 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 FORM = "%Y-%m-%dT%H:%M:%SZ"
 
+EARLY = 5  # seconds by which the clock of a machine may be ahead
+
 
 def text(when):
     return when.astimezone(UTC).strftime(FORM)

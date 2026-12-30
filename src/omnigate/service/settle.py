@@ -126,6 +126,5 @@ def show(svc, who, said):
             ),
             "listed": rows.all("SELECT number, under, machine, worker, copy, lost, proof, out FROM listed WHERE job = %s ORDER BY number", job),
             "results": rows.all("SELECT number, machine, digest, at, state, reason, missing, body FROM results WHERE job = %s ORDER BY id", job),
-            "journals_missing": [m["machine"] for m in rows.all("SELECT machine FROM machines WHERE NOT compared ORDER BY machine")]
-            if rows.run["recovered"] else [],
+            "journals_missing": closing.missing(rows),
         }
