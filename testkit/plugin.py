@@ -82,6 +82,7 @@ class Recorder:
             Path(self.part).write_text(json.dumps({
                 "tests": list(self.tests.values()), "skipped": self.skipped,
                 "counts": total(world.COUNTS), "left": left,
+                "programs": database.running() + sum(program.poll() is None for program in outside.PROGRAMS),
             }))
 
     def pytest_terminal_summary(self, terminalreporter):

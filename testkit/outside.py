@@ -18,6 +18,9 @@ from omnigate.service import canonical
 from .world import World
 
 
+PROGRAMS = []   # every program that was started, so that a run can show that none remains
+
+
 class NoStart(Exception):
     """The program ended before it listened. The text is what it said."""
 
@@ -37,6 +40,7 @@ class Outside(World):
             [sys.executable, *self.command, "serve", "--settings", str(file)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
+        PROGRAMS.append(self.program)
         line = self.program.stdout.readline()
         if not line:
             raise NoStart(self.program.communicate(timeout=10)[1])

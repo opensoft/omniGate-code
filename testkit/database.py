@@ -28,7 +28,13 @@ def programs():
     )
 
 
-MADE = []   # the folder of each server, so that a run can show that nothing remains
+MADE = []       # the folder of each server, so that a run can show that nothing remains
+PROGRAMS = []   # the process of each server
+
+
+def running():
+    """How many of these servers still run."""
+    return sum(Path(f"/proc/{pid}").exists() for pid in PROGRAMS)
 
 
 class Server:
@@ -61,6 +67,7 @@ class Server:
         except subprocess.CalledProcessError as fault:
             shutil.rmtree(self.root, ignore_errors=True)
             raise RuntimeError(f"PostgreSQL did not start: {fault.stderr.decode()}") from fault
+        PROGRAMS.append(int((data / "postmaster.pid").read_text().split()[0]))
         self.admin = psycopg.connect(self.dsn("postgres"), autocommit=True)
         return self
 

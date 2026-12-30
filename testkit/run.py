@@ -7,6 +7,7 @@ The result says which ratified scenarios were shown, and carries the counts of t
 import json
 import os
 import platform
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -75,31 +76,54 @@ def run(paths, parts=None, required=None, say=print, root=ROOT):
     shown = {name for row in checks if row["status"] == "passed" for name in row["scenarios"]}
     missing = sorted(set(required or ()) - shown)
     left = [path for part in found for path in part["left"]]
+    programs = sum(part["programs"] for part in found)
     skipped = [name for part in found for name in part["skipped"]]
     count = {status: sum(row["status"] == status for row in checks) for status in ("passed", "failed", "no result")}
     good = count["passed"] == len(names) > 0 and not missing and not left and not skipped
-    good = good and all(one.returncode == 0 for one in running)
+    good = good and not programs and all(one.returncode == 0 for one in running)
     return {
         "format": FORMAT, "status": "passed" if good else "failed", "started": started, "finished": now(),
         "tests": {"collected": len(names)} | count, "counts": total(part["counts"] for part in found),
         "scenarios": {"required": len(set(required or ())), "missing": missing},
-        "cleanup": {"result": "removed" if not left and len(found) == len(groups) else "unverified", "left": left},
+        "cleanup": {
+            "result": "removed" if not left and not programs and len(found) == len(groups) else "unverified",
+            "programs": programs, "left": left,
+        },
         "checks": checks,
     }
 
 
 def everything(parts=None, say=print):
     """The whole suite, with everything that a later receipt needs to know about the run."""
-    result = run([str(ROOT / "tests")], parts, required=coverage.names(coverage.listed()), say=say)
+    listed = coverage.listed()
+    result = run([str(ROOT / "tests")], parts, required=coverage.names(listed), say=say)
     return result | {
+        "run": f"omnigate-{result['started'].replace(':', '')}-{secrets.token_hex(4)}",
+        "requirements": judged(listed, result.get("checks", [])),
+        "dependencies": {name: canonical.digest((ROOT / name).read_text()) for name in ("requirements.txt", "requirements-service.lock")},
         "source": {"repository": "opensoft/omniGate-code"} | commit(),
         "mode": "standalone-test",
         "digests": {
             "service": digest("src"), "steps": digest("tests", "testkit"), "settings": digest("testkit/settings"),
-            "scenarios": canonical.digest(coverage.listed()),
+            "scenarios": canonical.digest(listed),
         },
         "environment": {"python": platform.python_version(), "postgresql": postgres(), "system": platform.system()},
     }
+
+
+def judged(listed, checks):
+    """Each requirement with its state: every scenario shown, and no test of it failed."""
+    by = {}
+    for row in checks:
+        for name in row["scenarios"]:
+            by.setdefault(name, []).append(row["status"])
+    return [
+        {
+            "name": r["name"], "scenarios": len(r["scenarios"]),
+            "status": "passed" if all(set(by.get(s["name"], ["no result"])) == {"passed"} for s in r["scenarios"]) else "failed",
+        }
+        for r in listed["requirements"]
+    ]
 
 
 def postgres():
