@@ -3,6 +3,7 @@
 import pytest
 
 from omnigate.service import closing
+from testkit.machine import Lost
 from testkit.steps import lost, placed, released, running, signed_out
 
 scenario = pytest.mark.scenario
@@ -64,8 +65,6 @@ def test_no_proven_end_before_the_run_deadline(world):
 
 @scenario("The input never arrived")
 def test_a_machine_proves_that_the_input_never_arrived(world):
-    from testkit.machine import Lost
-
     w = world()
     job, machine, entry = signed_out(w)
     with pytest.raises(Lost):
@@ -81,11 +80,22 @@ def test_a_machine_proves_that_the_input_never_arrived(world):
 def test_an_open_journal_proves_nothing(world):
     w = world()
     job, machine, entry = signed_out(w)
-    machine.redeem(entry)
+    with pytest.raises(Lost) as gone:
+        machine.redeem(entry, lose=True)
     said = machine.report_end(entry, machine.never() | {"journal_closed": False})
     assert said["proof"] is False
-    w.work(2)
+    w.wait(60, passes=2)
     assert attempt(w, job)["state"] == "open" and freed(w, job) == 0 and len(w.attempts(job)) == 1
+    # The answer was only slow. The machine starts, and nobody else does.
+    assert machine.redeemed(entry, *gone.value.answer)["do"] == "start" and machine.start(entry)
+    machine.report_start(entry)
+    machine.work(entry)
+    machine.report_result(entry)
+    machine.report_end(entry)
+    w.work(3)
+    assert w.status(job)["state"] == "verified" and len(w.attempts(job)) == 1
+    assert [other.take() for other in w.machines.values()] == [None, None]
+    assert w.observer.starts == {job: 1}
 
 
 @scenario("The machine received the input and refused it")
