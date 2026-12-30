@@ -1,6 +1,6 @@
 {
   "repository": "opensoft/openXfoundry-code",
-  "commit": "7a278cf3552b588c64d8ed2d4e0b3e1d2c24fd68",
+  "commit": "1c065c8a8cd61327aec661aebee4cbd5891e6b47",
   "license": "Apache-2.0",
   "earlier_source": {
     "repository": "opensoft/openXfactory",
@@ -1341,7 +1341,7 @@
     },
     {
       "source": "src/openxfoundry/read.mjs",
-      "sha256": "23844bacdd76d18b14e4ddd0c68cd1960e9570113313df9cd3f5199bb54852b0",
+      "sha256": "e08c653d0410dfd0b5f85c1622eb65fd676b197adaf8fcd2418f9d5369d5eb8f",
       "destination": "src/omnigate/rings/read.mjs",
       "adapted": false
     },
@@ -1533,7 +1533,7 @@
     },
     {
       "source": "tests/omnigate_rings/test_regressions.py",
-      "sha256": "918bd7995111dde0796cff849899f57d7914631dc386a471a93599bb2208c0f3",
+      "sha256": "3f5f47d1be1627b5d3a49c2c7b5443b2ad0eafa2a32f27b224cecd4a739f9a0d",
       "destination": "tests/rings/test_regressions.py",
       "adapted": true
     },
