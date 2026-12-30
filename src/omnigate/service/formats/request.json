@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:request",
+  "description": "PROVISIONAL. One submission. The approval covers the digest of `envelope` and `record` together.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "operation", "envelope", "record"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "names": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 200}}
+  },
+  "properties": {
+    "version": {"const": "provisional.omnigate.request.1"},
+    "operation": {"$ref": "#/$defs/long"},
+    "inputs": {"description": "The input itself. Its digests stand in the record.", "type": "object", "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"type": "string", "maxLength": 1000000}},
+    "envelope": {
+      "description": "The existing job envelope of openXfactory, unchanged. Only these fields are read here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "job_id", "job_type", "issuer_principal_ref"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "kind": {"const": "openxfactory-hermes-runtime-job-envelope-v2"},
+        "job_id": {"$ref": "#/$defs/long"},
+        "job_type": {"$ref": "#/$defs/long"},
+        "issuer_principal_ref": {"type": "object", "required": ["principal_id"], "properties": {"principal_id": {"$ref": "#/$defs/long"}}},
+        "owning_scope": {}, "issued_at": {}, "customer_subject_ref": {}, "workflow_refs": {},
+        "worker_requirements": {}, "routing_policy_ref": {}, "approval_requirements": {},
+        "required_output_ids": {}, "trace_root_ref": {}, "stop_condition_ids": {},
+        "cross_layer_requirements": {}, "extensions": {"type": "object"}
+      }
+    },
+    "record": {
+      "description": "PROVISIONAL. What the envelope has no field for: the ring, the version and the needs of the job.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "ring", "class", "skill", "command", "order", "source", "work", "facts"],
+      "properties": {
+        "version": {"const": "provisional.omnigate.job-record.1"},
+        "ring": {"$ref": "#/$defs/id"},
+        "class": {"const": "standard"},
+        "attempt": {"const": "ordinary"},
+        "host": {"const": "ungoverned"},
+        "level": {"description": "What the caller believes. The service sets the level itself.", "type": "integer"},
+        "skill": {"$ref": "#/$defs/id"},
+        "command": {"$ref": "#/$defs/digest"},
+        "order": {
+          "description": "The approved work order: everything that the command may do.",
+          "type": "object", "additionalProperties": false, "required": ["command", "actions", "addresses", "scope"],
+          "properties": {
+            "command": {"$ref": "#/$defs/digest"}, "actions": {"$ref": "#/$defs/names"},
+            "addresses": {"$ref": "#/$defs/names"}, "scope": {"$ref": "#/$defs/id"}
+          }
+        },
+        "inputs": {"type": "object", "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"$ref": "#/$defs/digest"}},
+        "evidence": {"$ref": "#/$defs/names"},
+        "source": {"$ref": "#/$defs/id"},
+        "work": {"description": "The kind of work, which a ring permits or not.", "$ref": "#/$defs/id"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "facts": {
+          "description": "What the isolation level follows from. A missing fact makes the job wait.",
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "rights": {"type": "string"}, "code": {"type": "string"}, "data": {"type": "string"},
+            "network": {"type": "string"}, "credentials": {"type": "string"}
+          }
+        },
+        "needs": {"description": "Every other need. This version knows none.", "type": "object", "maxProperties": 0}
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:operator",
+  "description": "PROVISIONAL. What an operator sends.",
+  "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 1,
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "nothing": {"type": "object", "maxProperties": 0}
+  },
+  "properties": {
+    "look": {"$ref": "#/$defs/nothing"}, "freeze": {"$ref": "#/$defs/nothing"}, "unfreeze": {"$ref": "#/$defs/nothing"},
+    "restored": {"$ref": "#/$defs/nothing"},
+    "confirm": {
+      "type": "object", "additionalProperties": false, "required": ["machines"],
+      "properties": {"machines": {"type": "object", "additionalProperties": {"enum": ["in service", "out of service"]}}}
+    },
+    "allow": {
+      "type": "object", "additionalProperties": false, "required": ["job", "machine"],
+      "properties": {"job": {"$ref": "#/$defs/long"}, "machine": {"$ref": "#/$defs/id"}}
+    },
+    "out": {
+      "type": "object", "additionalProperties": false, "required": ["machine", "why"],
+      "properties": {"machine": {"$ref": "#/$defs/id"}, "why": {"type": "string", "minLength": 1, "maxLength": 200}}
+    },
+    "back": {
+      "type": "object", "additionalProperties": false, "required": ["machine", "nothing_runs", "nothing_remains"],
+      "properties": {
+        "machine": {"$ref": "#/$defs/id"}, "nothing_runs": {"type": "boolean"}, "nothing_remains": {"type": "boolean"},
+        "journal_lost": {"type": "boolean"}
+      }
+    }
+  }
+}

@@ -1,0 +1,217 @@
+"""What the other parts say about a job on a machine, and whether it still allows the work.
+
+`Facts` is asked for outside a change, because another part may be slow. The change then
+reads the service's own records again and decides on both.
+"""
+
+from dataclasses import dataclass, field
+
+from . import canonical, moments, rules
+from .ports import Refused, Silent, Stranger
+
+DAY = 86400
+
+
+@dataclass
+class Facts:
+    """The answers of the other parts. A part that gave none is named in `silent`."""
+
+    approval: dict | None = None
+    machine: dict | None = None
+    ring: dict | None = None
+    lease: dict | None = None
+    evidence: dict | None = None
+    profile: dict | None = None
+    release: dict | None = None
+    binding: dict | None = None
+    worker: dict | None = None
+    silent: list = field(default_factory=list)
+
+    def ask(self, name, call, *args):
+        try:
+            setattr(self, name, call(*args))
+        except (Silent, Stranger, Refused) as fault:
+            self.silent.append(f"{name}: {fault}")
+
+
+def gather(svc, job, machine, ring, profile, choice=None):
+    """Everything that current authority and the evidence of one machine rest on."""
+    record = job["request"]["record"] if job["request"] else {}
+    facts = Facts()
+    facts.ask("approval", svc.approval.approval, job["job"])
+    facts.ask("machine", svc.rings.machine, machine)
+    facts.ask("ring", svc.rings.ring, ring)
+    facts.ask("lease", svc.enrollment.lease, machine)
+    facts.ask("evidence", svc.evidence.machine, machine)
+    if record:
+        facts.ask("profile", svc.factory.profile, profile, record["skill"], record["command"])
+        facts.ask("release", svc.rings.release, job["job"], job["digest"], record["facts"].get("data"), record["source"], ring)
+    if choice:
+        facts.ask("binding", svc.enrollment.binding, choice["worker"], choice["copy"])
+        if record:
+            facts.ask("worker", svc.factory.worker, choice["worker"], choice["version"], record["skill"], record["command"])
+    return facts
+
+
+def approved(at, job, approval):
+    """Why the approval does not cover this job now."""
+    if not approval["current"] or approval["expires"] <= at:
+        return ["the approval is not current"]
+    if approval["digest"] != job["digest"]:
+        return ["the approval covers another digest"]
+    if own_approval(approval):
+        return ["an agent approved its own request"]
+    return []
+
+
+def own_approval(approval):
+    """An agent or automated client may not approve what it asked for itself."""
+    asked = approval["requester"]["name"]
+    return any(by["kind"] != "person" and by["name"] == asked for by in approval["by"])
+
+
+def leased(at, machine, lease):
+    if lease["machine"] != machine:
+        return ["the lease names another machine"]
+    if not lease["current"] or lease["expires"] <= at:
+        return ["the lease is not current"]
+    return []
+
+
+def bound(machine, choice, binding):
+    """The newest binding places this worker copy on this machine."""
+    if binding["machine"] != machine or not binding["current"]:
+        return ["the worker copy is not bound to this machine"]
+    if binding["revision"] != choice["binding"]:
+        return ["the choice names an older binding"]
+    return []
+
+
+def program(item):
+    return (item["name"], item["version"], item["digest"])
+
+
+def covered(svc, kind, facts):
+    """The listed executors that were tested on this machine and with this profile."""
+    listed = {program(row) for row in svc.settings.executors[kind]}
+    tested = {program(row) for row in facts.evidence["escape"].get("executors", [])}
+    fitting = {program(row) for row in facts.profile["executors"]}
+    return listed & tested & fitting
+
+
+def proven(svc, at, machine, job, facts):
+    """Why the evidence of this machine does not allow level 1 for this job."""
+    evidence, escape = facts.evidence, facts.evidence["escape"]
+    limits, wrong = svc.settings.limits, []
+    if evidence["machine"] != machine:
+        return ["the evidence names another machine"]
+    if not evidence["setup"].get("signed"):
+        wrong.append("the setup is not from the publisher's signed release")
+    if escape.get("level") != 1 or not escape.get("passed"):
+        wrong.append("no passed escape test for level 1")
+    else:
+        old = moments.age(escape["tested"], at)
+        if old > limits["evidence_days"] * DAY:
+            wrong.append("the escape test is too old")
+        if old < 0:
+            wrong.append("the escape test is dated in the future")
+        if escape["setup"] != evidence["setup"].get("digest"):
+            wrong.append("the escape test covers another setup")
+        if job["request"]["record"]["facts"].get("network") not in escape["networks"]:
+            wrong.append("the escape test does not cover the network that the job needs")
+    waits = evidence["update_waits_since"]
+    if waits and moments.age(waits, at) >= limits["update_days"] * DAY:
+        wrong.append("a security update has waited too long")
+    if not facts.profile["qualified"] or facts.profile["expires"] <= at:
+        wrong.append("the profile is not qualified for this command")
+    if not covered(svc, svc.settings.machines[machine], facts):
+        wrong.append("no listed executor was tested on this machine")
+    return wrong
+
+
+def as_rules(facts, report):
+    """The same answers in the shape that the ring rules module reads."""
+    return {
+        "machine": facts.machine,
+        "lease": facts.lease,
+        "evidence": facts.evidence,
+        "health": report,
+        "rings": {facts.ring["name"]: {k: v for k, v in facts.ring.items() if k != "name"}} if facts.ring else {},
+    }
+
+
+def gates(svc, facts):
+    """The proofs that the ring rules ask for, each with its own end."""
+    escape = facts.evidence["escape"]
+    tested = escape.get("tested")
+    return {
+        "release": {"passed": facts.release["passed"], "expires": facts.release["expires"]},
+        "isolation": {
+            "passed": bool(escape.get("passed")),
+            "expires": moments.later(tested, seconds=1, days=svc.settings.limits["evidence_days"]) if tested else "1970-01-01T00:00:00Z",
+        },
+    }
+
+
+def short(job):
+    """A name for a job that fits the ring rules, whatever its own ID looks like."""
+    return "j-" + canonical.digest(job)[7:31]
+
+
+def as_attempt(svc, job, number, machine, profile, approval):
+    """One attempt as the ring rules read it. It ends with the approval."""
+    record = job["request"]["record"]
+    size = sum(len(text.encode()) for text in job["request"].get("inputs", {}).values())
+    return {
+        "job": short(job["job"]), "name": f"{short(job['job'])}:{number}", "ring": record["ring"],
+        "machine": machine, "source": record["source"], "tenant": record.get("tenant"),
+        "profile": profile, "data": record["facts"].get("data", "restricted"), "expires": approval["expires"],
+        "charge": svc.settings.charge["work"], "overhead": svc.settings.charge["overhead"], "size": size,
+    }
+
+
+def holds(rows, machine):
+    """The capacity that is taken on a machine, as the ring rules read it."""
+    found = []
+    for row in rows.all("SELECT * FROM reservations WHERE machine = %s AND released IS NULL ORDER BY job, number", machine):
+        found.append({
+            "attempt": row["record"]["attempt"], "revision": row["revision"], "charge": list(row["charge"]),
+            "status": row["status"], "cancelled": False, "until": row["until"],
+        })
+    return found
+
+
+def current(svc, at, job, attempt, machine, facts, *, stop=True):
+    """Why current authority does not hold. An empty list means that it does.
+
+    `stop=False` leaves out a requested stop, which alone does not make a result invalid.
+    """
+    if facts.silent:
+        return list(facts.silent)
+    wrong = approved(at, job, facts.approval) + leased(at, attempt["machine"], facts.lease)
+    if attempt["choice"]:
+        wrong += bound(attempt["machine"], attempt["choice"], facts.binding)
+    if stop and job["stop"]:
+        wrong.append("a stop was requested")
+    if facts.ring is None:
+        return [*wrong, "the ring is not known"]
+    if not machine or machine["report"] is None:
+        return [*wrong, "the machine has not reported"]
+    record = attempt["record"] | {"expires": facts.approval["expires"]}
+    hold = hold_of(record, facts, svc)
+    said = as_rules(facts, machine["report"])
+    decision = rules.ask("dispatch", at, record, said, [hold], gates(svc, facts), revoked=not facts.approval["current"])
+    # Capacity, the owner's hours and a busy machine are no question of authority.
+    if decision.outcome == "deny":
+        wrong.append(f"the ring rules say {decision.reason}")
+    return wrong
+
+
+def hold_of(record, facts, svc, status="running"):
+    """This attempt's own reservation alone, for questions that are not about capacity."""
+    return {
+        "attempt": record, "revision": facts.machine["revision"],
+        "charge": [a + b for a, b in zip(record["charge"], record["overhead"])],
+        "status": status, "cancelled": False,
+        "until": rules.deadline(as_rules(facts, {}), record, gates(svc, facts)),
+    }

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:decision",
+  "description": "PROVISIONAL. What a person who may settle a job sends.",
+  "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 1,
+  "$defs": {
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 1000}
+  },
+  "properties": {
+    "show": {"type": "object", "additionalProperties": false, "required": ["job"], "properties": {"job": {"$ref": "#/$defs/long"}}},
+    "attempt": {
+      "type": "object", "additionalProperties": false, "required": ["job", "number", "again", "reason"],
+      "properties": {
+        "job": {"$ref": "#/$defs/long"}, "number": {"type": "integer", "minimum": 1},
+        "again": {"description": "Whether the job may run again, under a new approval.", "type": "boolean"}, "reason": {"$ref": "#/$defs/reason"}
+      }
+    },
+    "go_on": {
+      "type": "object", "additionalProperties": false, "required": ["job"],
+      "properties": {"job": {"$ref": "#/$defs/long"}, "reason": {"$ref": "#/$defs/reason"}}
+    },
+    "level": {
+      "type": "object", "additionalProperties": false, "required": ["job", "digest", "level"],
+      "properties": {
+        "job": {"$ref": "#/$defs/long"}, "digest": {"type": "string"}, "level": {"enum": [1, 2, 3]}, "reason": {"$ref": "#/$defs/reason"}
+      }
+    }
+  }
+}

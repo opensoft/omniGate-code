@@ -3,6 +3,7 @@
 import ast
 import json
 import re
+import subprocess
 import sys
 from copy import deepcopy
 from hashlib import sha256
@@ -14,6 +15,7 @@ from omnigate import ring_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 RINGS = ROOT / "src/omnigate/rings"
+SERVICE = ROOT / "src/omnigate/service"
 
 
 def test_published_names():
@@ -80,8 +82,10 @@ def test_the_rules_are_an_unchanged_copy():
 
 
 def test_no_other_foundry_component_is_imported():
-    allowed = set(sys.stdlib_module_names) | {"jsonschema", "referencing"}
+    shared = set(sys.stdlib_module_names) | {"jsonschema", "referencing"}
     for path in (ROOT / "src").rglob("*.py"):
+        service = SERVICE in path.parents
+        allowed = shared | ({"cryptography", "psycopg"} if service else set())
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
@@ -92,3 +96,22 @@ def test_no_other_foundry_component_is_imported():
             assert {name.split(".")[0] for name in names} <= allowed, path
     imports = re.findall(r"""(?:from|import)\s*\(?\s*["']([^"']+)["']""", (RINGS / "read.mjs").read_text())
     assert imports and all(name.startswith("node:") for name in imports)
+
+
+def test_the_service_uses_only_the_published_ring_rules():
+    for path in SERVICE.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                depth = len(path.relative_to(SERVICE).parts)
+                outside = node.level > depth
+                names = [node.module] if node.module else [a.name for a in node.names]
+                assert not outside or names == ["ring_rules"], path
+
+
+def test_the_ring_rules_do_not_need_the_service():
+    code = (
+        "import sys; from omnigate import ring_rules; "
+        "bad = [m for m in sys.modules if m.startswith(('omnigate.service', 'psycopg', 'cryptography'))]; "
+        "sys.exit(bool(bad))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
