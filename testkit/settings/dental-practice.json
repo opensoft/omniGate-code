@@ -1,0 +1,67 @@
+{
+ "about": "Windows machines behind a launcher that delivers, with short limits.",
+ "rings": {
+  "practice": {
+   "source": "source-practice",
+   "tenant": "tenant-practice",
+   "mode": "private",
+   "data": "released"
+  }
+ },
+ "skill": "sort-letters",
+ "profiles": {
+  "front-desk": [
+   "sort-letters",
+   "write-reminders"
+  ]
+ },
+ "executors": {
+  "windows": [
+   {
+    "name": "desk-bot",
+    "version": "2",
+    "digest": "sha256:dcb3f8862574743476ead6ddd1d744bcb040c14f35069032ea1253759bdd9888"
+   }
+  ]
+ },
+ "machines": {
+  "reception": {
+   "kind": "windows",
+   "slots": 1,
+   "rings": [
+    "practice"
+   ],
+   "copies": [
+    [
+     "clerk",
+     1
+    ]
+   ]
+  },
+  "back-office": {
+   "kind": "windows",
+   "slots": 1,
+   "rings": [
+    "practice"
+   ],
+   "copies": [
+    [
+     "clerk",
+     2
+    ]
+   ]
+  }
+ },
+ "workers": {
+  "clerk": "front-desk"
+ },
+ "limits": {
+  "offline_minutes": 30,
+  "evidence_days": 14,
+  "update_days": 3,
+  "choices": 2,
+  "proof_seconds": 45,
+  "health_seconds": 90
+ },
+ "push": true
+}

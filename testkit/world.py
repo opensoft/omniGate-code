@@ -18,6 +18,8 @@ from .machine import Machine
 from .observer import Observer
 from .parts import Parts
 
+MADE = []       # the folder of each world, so that a run can show that nothing remains
+COUNTS = []     # what each observer saw
 FAR = "2026-03-01T00:00:00Z"
 COMMAND = canonical.digest("turn the input around")
 SETUP = canonical.digest("the publisher's setup")
@@ -51,6 +53,7 @@ class World:
         self.database = server.create()
         shm = Path("/dev/shm")
         self.folder = Path(tempfile.mkdtemp(prefix="omnigate-state-", dir=shm if shm.is_dir() else None))
+        MADE.append(self.folder)
         self.requests, self.service = {}, None
         self.people = {
             "caller": self.issuer.identity("caller", "app-1", kind="client", scope="team-1"),
@@ -71,6 +74,7 @@ class World:
         self.parts.close()
         self.server.drop(self.database)
         shutil.rmtree(self.folder, ignore_errors=True)
+        COUNTS.append(self.observer.counts())
 
     def __enter__(self):
         return self
@@ -281,7 +285,9 @@ class World:
 
     def holder(self, job, number=None):
         """The machine that has the open attempt of a job."""
-        return self.machines[next(a["machine"] for a in self.attempts(job) if a["state"] != "closed")]
+        found = [a["machine"] for a in self.attempts(job) if a["state"] != "closed"]
+        assert found, f"{job} has no open attempt: {self.status(job)}"
+        return self.machines[found[0]]
 
     # Restores
 

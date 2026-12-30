@@ -2,7 +2,7 @@
 
 from . import authority, canonical, isolation
 from .answers import Again, Conflict, Forbid, Refuse, Unknown
-from .formats import schema
+from .formats import problem, schema
 from .ports import Refused, Silent, Stranger
 
 REQUEST = "provisional.omnigate.request.1"
@@ -35,12 +35,6 @@ def misplaced_ring(item):
     return isinstance(item, list) and any(map(misplaced_ring, item))
 
 
-def malformed(said):
-    for fault in sorted(schema("request").iter_errors(said), key=lambda f: str(list(f.absolute_path))):
-        return ".".join(map(str, fault.absolute_path)) or fault.message[:120]
-    return None
-
-
 def content(said):
     """Checks that need nobody else. Raises the refusal."""
     if not isinstance(said, dict):
@@ -56,9 +50,9 @@ def content(said):
         raise Refuse("this version does not support what the request needs", unsupported=names)
     if misplaced_ring(envelope):
         raise Refuse("the job names no usable ring: it is named more than once")
-    wrong = malformed(said)
+    wrong = problem("request", said)
     if wrong:
-        raise Refuse("the request has the wrong form", field=wrong)
+        raise Refuse("the request has the wrong form", field=wrong[0])
     if record["order"]["command"] != record["command"]:
         raise Refuse("the work order names another command")
     inputs = said.get("inputs", {})

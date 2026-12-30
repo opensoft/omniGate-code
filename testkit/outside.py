@@ -23,6 +23,8 @@ class NoStart(Exception):
 
 
 class Outside(World):
+    command = ["-m", "omnigate.service"]
+
     def make(self, **changes):
         settings = super().make(**changes)
         settings["parts"]["clock"] = {"url": self.parts.url("clock"), "name": self.parts.clock.name}
@@ -32,7 +34,7 @@ class Outside(World):
         file = self.folder / "settings.json"
         file.write_text(json.dumps(self.settings | changes))
         self.program = subprocess.Popen(
-            [sys.executable, "-m", "omnigate.service", "serve", "--settings", str(file)],
+            [sys.executable, *self.command, "serve", "--settings", str(file)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         line = self.program.stdout.readline()

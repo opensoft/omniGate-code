@@ -28,6 +28,9 @@ def programs():
     )
 
 
+MADE = []   # the folder of each server, so that a run can show that nothing remains
+
+
 class Server:
     """Start with `with Server() as server`. Everything is deleted at the end."""
 
@@ -37,6 +40,7 @@ class Server:
     def __enter__(self):
         self.bin = programs()
         self.root = Path(tempfile.mkdtemp(prefix="omnigate-pg-"))
+        MADE.append(self.root)
         data = self.root / "data"
         env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
         try:

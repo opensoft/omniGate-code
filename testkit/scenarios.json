@@ -1,0 +1,1197 @@
+{
+ "change": "add-standalone-service",
+ "repository": "opensoft/omniGate-spec",
+ "digest": "sha256:4865fd4ba1dfa65556633bc0edc1629245aaacec03868919ce116edf1a2ee95d",
+ "requirements": [
+  {
+   "name": "The source rules come first",
+   "scenarios": [
+    {
+     "name": "A difference is not on the list",
+     "tests": [
+      "test_choice.py::test_a_saved_copy_of_the_record_is_no_sign_out"
+     ]
+    },
+    {
+     "name": "A listed exception applies",
+     "tests": [
+      "test_choice.py::test_a_saved_copy_of_the_record_is_no_sign_out"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The first service starts for standalone tests only",
+   "scenarios": [
+    {
+     "name": "The settings ask for real work",
+     "tests": [
+      "test_start.py::test_every_other_mode_is_refused"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Every part proves that it belongs to the test run",
+   "scenarios": [
+    {
+     "name": "A test names a real service",
+     "tests": [
+      "test_start.py::test_a_part_without_an_identity_of_this_run_stops_the_start"
+     ]
+    },
+    {
+     "name": "A part from another test answers",
+     "tests": [
+      "test_start.py::test_an_answer_from_another_run_is_not_used"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Keys and records belong to one test run",
+   "scenarios": [
+    {
+     "name": "A test is given a key",
+     "tests": [
+      "test_start.py::test_a_supplied_signing_key_is_refused"
+     ]
+    },
+    {
+     "name": "The service restarts within a run",
+     "tests": [
+      "test_start.py::test_a_permit_from_before_a_restart_counts"
+     ]
+    },
+    {
+     "name": "The database belongs to something else",
+     "tests": [
+      "test_start.py::test_a_foreign_database_is_refused_and_not_changed"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The first service runs one kind of job",
+   "scenarios": [
+    {
+     "name": "A job asks for an agent",
+     "tests": [
+      "test_admission.py::test_a_job_with_an_agent_is_refused"
+     ]
+    },
+    {
+     "name": "A request names who runs it",
+     "tests": [
+      "test_admission.py::test_a_request_that_names_who_runs_it_is_refused"
+     ]
+    },
+    {
+     "name": "A job is of another kind",
+     "tests": [
+      "test_admission.py::test_other_kinds_of_job_are_refused"
+     ]
+    },
+    {
+     "name": "A job states a need that has no rule yet",
+     "tests": [
+      "test_admission.py::test_a_need_without_a_rule_is_refused"
+     ]
+    },
+    {
+     "name": "A job would change an outside service",
+     "tests": [
+      "test_admission.py::test_a_change_to_an_outside_service_is_refused"
+     ]
+    },
+    {
+     "name": "A request has an unknown version",
+     "tests": [
+      "test_admission.py::test_an_unknown_version_is_refused"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The service sets the isolation level",
+   "scenarios": [
+    {
+     "name": "A request claims a lower level",
+     "tests": [
+      "test_isolation.py::test_a_claimed_level_does_not_count"
+     ]
+    },
+    {
+     "name": "A fact is missing",
+     "tests": [
+      "test_isolation.py::test_a_job_waits_for_a_missing_fact"
+     ]
+    },
+    {
+     "name": "The Foundry owner decides a level",
+     "tests": [
+      "test_isolation.py::test_level_one_lets_only_this_job_go"
+     ]
+    },
+    {
+     "name": "The Foundry owner decides a higher level",
+     "tests": [
+      "test_isolation.py::test_a_higher_level_ends_the_job"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A job names one ring that its approval covers",
+   "scenarios": [
+    {
+     "name": "A job names no usable ring",
+     "tests": [
+      "test_admission.py::test_a_job_without_one_usable_ring_is_refused"
+     ]
+    },
+    {
+     "name": "The ring stands in a descriptive field",
+     "tests": [
+      "test_admission.py::test_a_ring_in_a_field_that_only_describes_is_refused"
+     ]
+    },
+    {
+     "name": "Every machine of the ring is busy",
+     "tests": [
+      "test_placement.py::test_a_job_waits_for_its_own_ring"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "One approved job is one job here",
+   "scenarios": [
+    {
+     "name": "One approved job is submitted twice under different IDs",
+     "tests": [
+      "test_admission.py::test_one_approved_job_under_two_operation_ids"
+     ]
+    },
+    {
+     "name": "The approval does not cover the request",
+     "tests": [
+      "test_admission.py::test_an_approval_that_does_not_cover_the_request"
+     ]
+    },
+    {
+     "name": "The claim cannot be confirmed",
+     "tests": [
+      "test_admission.py::test_nothing_is_reserved_before_the_claim"
+     ]
+    },
+    {
+     "name": "An agent approves its own request",
+     "tests": [
+      "test_admission.py::test_an_agent_may_not_approve_its_own_request"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A new approval joins the job that it is for",
+   "scenarios": [
+    {
+     "name": "A new approval arrives while an attempt is held",
+     "tests": [
+      "test_admission.py::test_a_new_approval_is_refused_while_an_attempt_is_held"
+     ]
+    },
+    {
+     "name": "A new approval arrives after a decision",
+     "tests": [
+      "test_admission.py::test_a_new_approval_after_a_decision_allows_one_more_attempt"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A repeated request gets its first answer",
+   "scenarios": [
+    {
+     "name": "The answer to a submission is lost",
+     "tests": [
+      "test_admission.py::test_a_repeat_gets_the_first_receipt"
+     ]
+    },
+    {
+     "name": "The content changes under one operation ID",
+     "tests": [
+      "test_admission.py::test_changed_content_under_one_operation_id_conflicts"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Callers see only what they may see",
+   "scenarios": [
+    {
+     "name": "A caller without access asks about a job",
+     "tests": [
+      "test_api.py::test_a_caller_does_not_learn_whether_a_job_exists"
+     ]
+    },
+    {
+     "name": "The effect is not known",
+     "tests": [
+      "test_api.py::test_a_failure_with_an_unknown_effect"
+     ]
+    },
+    {
+     "name": "A caller asks what is offered",
+     "tests": [
+      "test_api.py::test_the_capabilities"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Only an eligible machine gets a job",
+   "scenarios": [
+    {
+     "name": "A machine reports no fitting worker",
+     "tests": [
+      "test_placement.py::test_a_machine_without_a_fitting_copy_gets_no_job"
+     ]
+    },
+    {
+     "name": "Evidence is too old",
+     "tests": [
+      "test_placement.py::test_old_evidence_excludes_a_machine"
+     ]
+    },
+    {
+     "name": "A private job is offered to another ring",
+     "tests": [
+      "test_admission.py::test_data_or_a_source_of_another_ring_is_refused"
+     ]
+    },
+    {
+     "name": "A ring requirement is missing",
+     "tests": [
+      "test_placement.py::test_a_missing_ring_requirement_excludes_a_machine"
+     ]
+    },
+    {
+     "name": "Two jobs meet one worker copy",
+     "tests": [
+      "test_placement.py::test_two_jobs_for_one_worker_copy"
+     ]
+    },
+    {
+     "name": "The only fitting copy is not free yet",
+     "tests": [
+      "test_placement.py::test_a_copy_is_free_only_after_the_factory_confirmed"
+     ]
+    },
+    {
+     "name": "A security update has waited too long",
+     "tests": [
+      "test_placement.py::test_a_waiting_security_update_excludes_a_machine"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Placement and reservation are one step",
+   "scenarios": [
+    {
+     "name": "Two jobs compete for the last place",
+     "tests": [
+      "test_placement.py::test_two_jobs_for_the_last_place"
+     ]
+    },
+    {
+     "name": "The program tries to open a second attempt",
+     "tests": [
+      "test_placement.py::test_the_database_refuses_a_second_open_attempt"
+     ]
+    },
+    {
+     "name": "The service names no worker",
+     "tests": [
+      "test_placement.py::test_a_placed_job_names_one_machine_and_nobody_else"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The permit binds the attempt and leaves the choice open",
+   "scenarios": [
+    {
+     "name": "A permit is issued",
+     "tests": [
+      "test_placement.py::test_the_permit_binds_everything_and_leaves_the_choice_open"
+     ]
+    },
+    {
+     "name": "The work order changes after approval",
+     "tests": [
+      "test_admission.py::test_a_work_order_that_changed_after_the_approval"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The machine side chooses the worker",
+   "scenarios": [
+    {
+     "name": "A machine chooses a free copy",
+     "tests": [
+      "test_choice.py::test_a_machine_with_three_copies_chooses_a_free_one"
+     ]
+    },
+    {
+     "name": "The chosen worker is not qualified or not approved",
+     "tests": [
+      "test_choice.py::test_an_unfit_worker_is_refused"
+     ]
+    },
+    {
+     "name": "The chosen worker has another profile",
+     "tests": [
+      "test_choice.py::test_a_worker_with_another_profile_is_refused"
+     ]
+    },
+    {
+     "name": "The chosen copy belongs to another machine",
+     "tests": [
+      "test_choice.py::test_a_copy_that_is_not_bound_here_is_refused"
+     ]
+    },
+    {
+     "name": "Two machines report one worker copy",
+     "tests": [
+      "test_choice.py::test_a_copy_that_two_machines_report"
+     ]
+    },
+    {
+     "name": "One copy is chosen twice",
+     "tests": [
+      "test_choice.py::test_two_attempts_choose_one_copy_at_the_same_time"
+     ]
+    },
+    {
+     "name": "A decision leaves the work unproven",
+     "tests": [
+      "test_choice.py::test_a_copy_stays_taken_until_the_end_is_proven"
+     ]
+    },
+    {
+     "name": "The executor is not listed",
+     "tests": [
+      "test_choice.py::test_an_unlisted_executor_is_refused"
+     ]
+    },
+    {
+     "name": "A machine chooses again",
+     "tests": [
+      "test_choice.py::test_another_choice_is_checked_as_the_first_one"
+     ]
+    },
+    {
+     "name": "A machine asks again while it waits",
+     "tests": [
+      "test_choice.py::test_a_machine_asks_again_until_the_factory_has_signed_out"
+     ]
+    },
+    {
+     "name": "A machine has no choices left",
+     "tests": [
+      "test_choice.py::test_a_machine_uses_up_its_choices"
+     ]
+    },
+    {
+     "name": "A machine changes an accepted choice",
+     "tests": [
+      "test_choice.py::test_an_accepted_choice_stays"
+     ]
+    },
+    {
+     "name": "Several copies of one worker work at once",
+     "tests": [
+      "test_choice.py::test_three_copies_of_one_worker_run_at_the_same_time"
+     ]
+    },
+    {
+     "name": "The program tries to take a worker copy twice",
+     "tests": [
+      "test_choice.py::test_the_database_refuses_a_copy_that_is_taken"
+     ]
+    },
+    {
+     "name": "A worker copy is used again",
+     "tests": [
+      "test_placement.py::test_a_copy_is_free_only_after_the_factory_confirmed"
+     ]
+    },
+    {
+     "name": "The executor was not tested on this machine",
+     "tests": [
+      "test_choice.py::test_a_listed_executor_without_a_test_is_refused"
+     ]
+    },
+    {
+     "name": "A choice comes for a closed attempt",
+     "tests": [
+      "test_choice.py::test_a_choice_for_a_stopped_attempt"
+     ]
+    },
+    {
+     "name": "A refused choice is repeated",
+     "tests": [
+      "test_choice.py::test_a_repeat_of_a_refused_choice_gets_the_same_refusal"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The factory signs the worker copy out before any input is released",
+   "scenarios": [
+    {
+     "name": "The factory refuses the sign-out",
+     "tests": [
+      "test_choice.py::test_a_refused_sign_out_closes_the_attempt"
+     ]
+    },
+    {
+     "name": "The factory does not answer",
+     "tests": [
+      "test_choice.py::test_a_silent_factory_releases_nothing"
+     ]
+    },
+    {
+     "name": "A job is cancelled while the factory is silent",
+     "tests": [
+      "test_choice.py::test_an_attempt_ends_while_the_factory_is_silent"
+     ]
+    },
+    {
+     "name": "The permit expires while the factory is silent",
+     "tests": [
+      "test_choice.py::test_an_attempt_ends_while_the_factory_is_silent"
+     ]
+    },
+    {
+     "name": "The factory answers too late",
+     "tests": [
+      "test_choice.py::test_a_late_sign_out_is_signed_in_once"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A machine can return a permit unused",
+   "scenarios": [
+    {
+     "name": "No worker on the machine fits",
+     "tests": [
+      "test_returns.py::test_a_returned_permit"
+     ]
+    },
+    {
+     "name": "A job does not go back and forth",
+     "tests": [
+      "test_returns.py::test_a_job_that_every_machine_returned_waits"
+     ]
+    },
+    {
+     "name": "The factory refuses and nothing changes",
+     "tests": [
+      "test_choice.py::test_a_refused_sign_out_closes_the_attempt"
+     ]
+    },
+    {
+     "name": "A return comes after the input",
+     "tests": [
+      "test_returns.py::test_a_return_after_the_input"
+     ]
+    },
+    {
+     "name": "A returned job is placed again",
+     "tests": [
+      "test_returns.py::test_a_job_comes_again_when_the_copy_is_free"
+     ]
+    },
+    {
+     "name": "The operator allows a returned job",
+     "tests": [
+      "test_returns.py::test_the_operator_allows_a_returned_job"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A redemption checks everything again",
+   "scenarios": [
+    {
+     "name": "The approval is withdrawn just before the start",
+     "tests": [
+      "test_release.py::test_a_withdrawn_approval_stops_the_redemption"
+     ]
+    },
+    {
+     "name": "A stop is requested before the redemption",
+     "tests": [
+      "test_release.py::test_a_stop_before_the_redemption"
+     ]
+    },
+    {
+     "name": "Evidence ends before the redemption",
+     "tests": [
+      "test_release.py::test_whatever_ends_before_the_redemption_stops_it"
+     ]
+    },
+    {
+     "name": "The host proof does not fit",
+     "tests": [
+      "test_release.py::test_a_wrong_host_proof"
+     ]
+    },
+    {
+     "name": "The lease is renewed after the permit was issued",
+     "tests": [
+      "test_release.py::test_a_renewed_lease_keeps_the_permit"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "One permit allows one start",
+   "scenarios": [
+    {
+     "name": "A permit is used wrongly",
+     "tests": [
+      "test_release.py::test_a_permit_is_used_wrongly"
+     ]
+    },
+    {
+     "name": "The answer to a redemption is lost",
+     "tests": [
+      "test_release.py::test_a_lost_answer_is_repeated"
+     ]
+    },
+    {
+     "name": "A repeat carries another choice",
+     "tests": [
+      "test_release.py::test_a_repeat_with_another_choice"
+     ]
+    },
+    {
+     "name": "A repeat comes too late",
+     "tests": [
+      "test_release.py::test_a_repeat_after_the_permit_has_expired"
+     ]
+    },
+    {
+     "name": "Authority ends between a redemption and its repeat",
+     "tests": [
+      "test_release.py::test_authority_ends_before_the_repeat"
+     ]
+    },
+    {
+     "name": "A repeat comes after a decision",
+     "tests": [
+      "test_release.py::test_a_repeat_after_a_decision"
+     ]
+    },
+    {
+     "name": "A repeat comes after the machine was out of service",
+     "tests": [
+      "test_release.py::test_a_repeat_after_the_machine_was_out_of_service"
+     ]
+    },
+    {
+     "name": "A repeat comes during an operator's freeze",
+     "tests": [
+      "test_release.py::test_a_freeze_does_not_stop_a_repeat"
+     ]
+    },
+    {
+     "name": "A waiting machine meets an operator's freeze",
+     "tests": [
+      "test_release.py::test_a_freeze_stops_a_first_redemption"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Few things close an attempt",
+   "scenarios": [
+    {
+     "name": "A permit expires unused",
+     "tests": [
+      "test_closing.py::test_an_unused_permit_expires",
+      "test_placement.py::test_an_expired_permit_allows_a_further_attempt"
+     ]
+    },
+    {
+     "name": "A result was refused",
+     "tests": [
+      "test_closing.py::test_a_refused_result_holds_the_attempt"
+     ]
+    },
+    {
+     "name": "A reachable machine reports no start",
+     "tests": [
+      "test_closing.py::test_no_report_of_a_start"
+     ]
+    },
+    {
+     "name": "The input never arrived",
+     "tests": [
+      "test_closing.py::test_a_machine_proves_that_the_input_never_arrived"
+     ]
+    },
+    {
+     "name": "The input may still be on its way",
+     "tests": [
+      "test_closing.py::test_an_open_journal_proves_nothing"
+     ]
+    },
+    {
+     "name": "The machine received the input and refused it",
+     "tests": [
+      "test_closing.py::test_a_machine_refuses_its_input"
+     ]
+    },
+    {
+     "name": "A stopped job has no result",
+     "tests": [
+      "test_closing.py::test_a_stopped_job_closes_with_the_proven_end"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "An unused permit proves nothing after a recovery",
+   "scenarios": [
+    {
+     "name": "A permit from before a recovery expires",
+     "tests": [
+      "test_recovery.py::test_a_permit_from_before_a_recovery_expires"
+     ]
+    },
+    {
+     "name": "A job from before a recovery is stopped",
+     "tests": [
+      "test_recovery.py::test_a_stop_or_refusal_after_a_recovery_proves_nothing"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A further attempt needs proof or a new approval",
+   "scenarios": [
+    {
+     "name": "A decision closes a redeemed attempt",
+     "tests": [
+      "test_admission.py::test_a_new_approval_after_a_decision_allows_one_more_attempt"
+     ]
+    },
+    {
+     "name": "An attempt never started",
+     "tests": [
+      "test_placement.py::test_an_expired_permit_allows_a_further_attempt"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Capacity is freed only by proof or by the operator",
+   "scenarios": [
+    {
+     "name": "The machine is cut off after the redemption",
+     "tests": [
+      "test_closing.py::test_a_machine_that_is_cut_off"
+     ]
+    },
+    {
+     "name": "The work has ended but nobody has decided",
+     "tests": [
+      "test_closing.py::test_a_proven_end_frees_the_place_and_nothing_else"
+     ]
+    },
+    {
+     "name": "Proof arrives after the decision",
+     "tests": [
+      "test_closing.py::test_a_proof_after_the_decision"
+     ]
+    },
+    {
+     "name": "A lost machine comes back",
+     "tests": [
+      "test_contact.py::test_a_machine_out_of_service_makes_contact"
+     ]
+    },
+    {
+     "name": "Something of the attempt may remain",
+     "tests": [
+      "test_closing.py::test_an_end_with_remains_frees_nothing"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Only the right person settles a held attempt",
+   "scenarios": [
+    {
+     "name": "The wrong person decides",
+     "tests": [
+      "test_settle.py::test_the_wrong_person"
+     ]
+    },
+    {
+     "name": "One person has several roles",
+     "tests": [
+      "test_settle.py::test_one_person_with_several_roles"
+     ]
+    },
+    {
+     "name": "The approver decides",
+     "tests": [
+      "test_settle.py::test_the_approver_decides_without_proof"
+     ]
+    },
+    {
+     "name": "Nobody answers",
+     "tests": [
+      "test_closing.py::test_an_alert_is_repeated_and_nothing_else_happens"
+     ]
+    },
+    {
+     "name": "A deputy decides",
+     "tests": [
+      "test_settle.py::test_a_deputy_decides"
+     ]
+    },
+    {
+     "name": "Only agents approved the job",
+     "tests": [
+      "test_settle.py::test_the_foundry_owner_settles_what_only_agents_approved"
+     ]
+    },
+    {
+     "name": "An agent tries to decide",
+     "tests": [
+      "test_settle.py::test_an_agent_does_not_decide"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Records are stored before an answer leaves",
+   "scenarios": [
+    {
+     "name": "The service restarts during a job",
+     "tests": [
+      "test_restarts.py::test_a_stop_at_every_point"
+     ]
+    },
+    {
+     "name": "The service restarts between the choice and the input",
+     "tests": [
+      "test_lost_records.py::test_a_restart_between_the_choice_and_the_input"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The service notices a restored database",
+   "scenarios": [
+    {
+     "name": "The database is restored to an earlier time",
+     "tests": [
+      "test_mark.py::test_one_lost_change_is_enough",
+      "test_recovery.py::test_a_restore_from_before_a_redemption"
+     ]
+    },
+    {
+     "name": "The mark was restored too",
+     "tests": [
+      "test_mark.py::test_the_operator_reports_a_restore_that_nothing_shows"
+     ]
+    },
+    {
+     "name": "Two changes become final at nearly the same time",
+     "tests": [
+      "test_mark.py::test_one_lost_change_is_enough"
+     ]
+    },
+    {
+     "name": "A plain restart",
+     "tests": [
+      "test_mark.py::test_a_plain_restart_raises_nothing"
+     ]
+    },
+    {
+     "name": "An older backup from before a recovery is restored",
+     "tests": [
+      "test_mark.py::test_a_backup_from_before_a_recovery_with_a_higher_change_number"
+     ]
+    },
+    {
+     "name": "The service stops while it raises the number",
+     "tests": [
+      "test_mark.py::test_a_stop_between_the_file_and_the_database"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A freeze after a recovery lasts until everything is accounted for",
+   "scenarios": [
+    {
+     "name": "The service restarts before the comparison is done",
+     "tests": [
+      "test_recovery.py::test_a_restart_does_not_end_the_freeze"
+     ]
+    },
+    {
+     "name": "The approval service knows a job that the database has lost",
+     "tests": [
+      "test_recovery.py::test_a_job_that_only_a_claim_shows"
+     ]
+    },
+    {
+     "name": "The database has lost a sign-out",
+     "tests": [
+      "test_lost_records.py::test_a_lost_sign_out"
+     ]
+    },
+    {
+     "name": "The database has lost a stop",
+     "tests": [
+      "test_recovery.py::test_a_lost_stop_does_not_let_a_job_go"
+     ]
+    },
+    {
+     "name": "A machine has lost its journal",
+     "tests": [
+      "test_recovery.py::test_a_machine_without_a_journal"
+     ]
+    },
+    {
+     "name": "The database has the job and has lost its attempt",
+     "tests": [
+      "test_lost_records.py::test_a_lost_attempt_of_a_known_job"
+     ]
+    },
+    {
+     "name": "The database has lost a choice",
+     "tests": [
+      "test_lost_records.py::test_a_lost_choice"
+     ]
+    },
+    {
+     "name": "A machine never answers the comparison",
+     "tests": [
+      "test_recovery.py::test_a_machine_that_is_gone_for_good"
+     ]
+    },
+    {
+     "name": "The database has lost that a machine was out of service",
+     "tests": [
+      "test_recovery.py::test_the_operator_confirms_the_state_of_each_machine"
+     ]
+    },
+    {
+     "name": "Another machine proves too little",
+     "tests": [
+      "test_lost_records.py::test_a_proof_for_one_attempt_says_nothing_about_another"
+     ]
+    },
+    {
+     "name": "Several lost jobs used one worker copy",
+     "tests": [
+      "test_lost_records.py::test_five_lost_jobs_with_one_worker_copy"
+     ]
+    },
+    {
+     "name": "The factory has no open sign-out",
+     "tests": [
+      "test_lost_records.py::test_the_end_is_reported_again"
+     ]
+    },
+    {
+     "name": "A result arrives for an attempt that lost a step",
+     "tests": [
+      "test_lost_records.py::test_a_result_of_an_attempt_that_lost_a_step"
+     ]
+    },
+    {
+     "name": "The end is proven and the sign-out is still open",
+     "tests": [
+      "test_lost_records.py::test_a_proven_end_with_an_open_sign_out"
+     ]
+    },
+    {
+     "name": "A job is sent again during the freeze",
+     "tests": [
+      "test_recovery.py::test_a_job_that_only_a_claim_shows"
+     ]
+    },
+    {
+     "name": "A result arrives during the freeze",
+     "tests": [
+      "test_recovery.py::test_a_result_during_the_freeze"
+     ]
+    },
+    {
+     "name": "The database has lost a decision",
+     "tests": [
+      "test_recovery.py::test_a_result_after_a_lost_decision"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A launcher only delivers",
+   "scenarios": [
+    {
+     "name": "A launcher delivers twice",
+     "tests": [
+      "test_launch.py::test_a_second_delivery_starts_nothing"
+     ]
+    },
+    {
+     "name": "A launcher stays silent",
+     "tests": [
+      "test_launch.py::test_a_silent_launcher_is_not_asked_again"
+     ]
+    },
+    {
+     "name": "A launcher reports another machine or a finished job",
+     "tests": [
+      "test_launch.py::test_a_report_of_a_launcher_changes_nothing"
+     ]
+    },
+    {
+     "name": "A launch request is sent",
+     "tests": [
+      "test_launch.py::test_a_launch_request_carries_references_only"
+     ]
+    },
+    {
+     "name": "The launcher does not fit its record",
+     "tests": [
+      "test_launch.py::test_a_launcher_that_does_not_fit_its_record"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Each contact tells a machine whether to go on",
+   "scenarios": [
+    {
+     "name": "The approval is withdrawn during the work",
+     "tests": [
+      "test_contact.py::test_authority_ends_during_the_work"
+     ]
+    },
+    {
+     "name": "The factory does not confirm the sign-out again",
+     "tests": [
+      "test_contact.py::test_a_new_signed_copy_needs_the_factory"
+     ]
+    },
+    {
+     "name": "A machine still works on a closed attempt",
+     "tests": [
+      "test_contact.py::test_work_on_a_closed_attempt_is_told_to_stop"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A stop ends the job",
+   "scenarios": [
+    {
+     "name": "A job is stopped before it starts",
+     "tests": [
+      "test_stops.py::test_a_job_is_stopped_before_its_start"
+     ]
+    },
+    {
+     "name": "A job is stopped while it waits",
+     "tests": [
+      "test_stops.py::test_a_waiting_job_is_stopped"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A stop request is not a confirmed stop",
+   "scenarios": [
+    {
+     "name": "A stop request meets a finished job",
+     "tests": [
+      "test_stops.py::test_a_stop_meets_a_result"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A result is checked before it counts",
+   "scenarios": [
+    {
+     "name": "A closed attempt reports a result",
+     "tests": [
+      "test_results.py::test_a_result_for_a_closed_attempt"
+     ]
+    },
+    {
+     "name": "A result names another worker copy or executor",
+     "tests": [
+      "test_results.py::test_a_result_with_another_choice"
+     ]
+    },
+    {
+     "name": "Ring membership ended before the result",
+     "tests": [
+      "test_results.py::test_membership_ends_before_the_result"
+     ]
+    },
+    {
+     "name": "Evidence is missing",
+     "tests": [
+      "test_results.py::test_missing_evidence_or_a_wrong_digest"
+     ]
+    },
+    {
+     "name": "The responsible domain has not checked the result",
+     "tests": [
+      "test_results.py::test_the_domain_has_not_answered"
+     ]
+    },
+    {
+     "name": "The responsible domain rejects the result",
+     "tests": [
+      "test_results.py::test_the_domain_rejects_the_result"
+     ]
+    },
+    {
+     "name": "The measured use is incomplete",
+     "tests": [
+      "test_results.py::test_a_missing_measurement_is_marked"
+     ]
+    },
+    {
+     "name": "A stop meets a result that nobody has checked",
+     "tests": [
+      "test_stops.py::test_a_stop_meets_an_unchecked_result"
+     ]
+    },
+    {
+     "name": "Authority ends while the domain checks",
+     "tests": [
+      "test_results.py::test_authority_ends_while_the_domain_checks"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Verified, recorded and approved stay apart",
+   "scenarios": [
+    {
+     "name": "The approval service has not confirmed",
+     "tests": [
+      "test_results.py::test_a_verified_outcome_that_is_not_recorded"
+     ]
+    },
+    {
+     "name": "The report of an ended attempt is lost",
+     "tests": [
+      "test_results.py::test_the_report_to_the_factory_is_repeated"
+     ]
+    },
+    {
+     "name": "The owning domain has not approved the use",
+     "tests": [
+      "test_results.py::test_the_three_facts_stand_one_by_one"
+     ]
+    },
+    {
+     "name": "A worker copy returns something that it learned",
+     "tests": [
+      "test_results.py::test_a_proposal_is_counted_and_not_kept"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "An operator can look and freeze",
+   "scenarios": [
+    {
+     "name": "A freeze during live work",
+     "tests": [
+      "test_operator.py::test_a_freeze_stops_launches_and_nothing_else"
+     ]
+    },
+    {
+     "name": "A permit was launched before the freeze",
+     "tests": [
+      "test_operator.py::test_no_first_redemption_in_a_freeze",
+      "test_release.py::test_a_freeze_stops_a_first_redemption"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A factory changes settings and never code",
+   "scenarios": [
+    {
+     "name": "Three kinds of factory",
+     "tests": [
+      "test_factories.py::test_the_same_test_in_each_factory"
+     ]
+    },
+    {
+     "name": "A setting would allow more",
+     "tests": [
+      "test_start.py::test_a_wider_limit_is_refused"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The service is tested alone",
+   "scenarios": [
+    {
+     "name": "A developer tests the service alone",
+     "tests": [
+      "test_normal_job.py::test_one_job_through_the_real_program"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Effects are counted from outside",
+   "scenarios": [
+    {
+     "name": "A required test is skipped",
+     "tests": [
+      "test_scenarios.py::test_a_test_without_a_result_fails_the_run"
+     ]
+    },
+    {
+     "name": "A broken version is tested",
+     "tests": [
+      "test_broken.py::test_the_named_test_notices"
+     ]
+    },
+    {
+     "name": "A broken version is started for real work",
+     "tests": [
+      "test_broken.py::test_a_broken_version_refuses_real_work"
+     ]
+    }
+   ]
+  }
+ ]
+}

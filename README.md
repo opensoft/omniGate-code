@@ -26,12 +26,68 @@ code in one repository is reviewed identically.
 
 Topic: `xf-project-omnigate`.
 
+## The service
+
+omniGate sends an approved job to one machine. It checks the approval, picks a
+machine that may do the job, reserves a place there and issues a permit. The
+machine then chooses a free worker, and omniGate checks that choice before it
+releases any input. It never starts one job twice.
+
+This version is for **standalone tests only**. It refuses to start for real
+work, takes no key from outside and talks only to made-up parts. Every format
+that openXfactory has not published yet is marked `provisional`. The
+[ratified requirements](https://github.com/opensoft/omniGate-spec/tree/88a439f6203449622aecc7032363578074ca3083/openspec/changes/add-standalone-service)
+say what it has to do.
+
+### See one job run
+
+You need Python 3.12 on Linux, Node.js 22 or later, and an installed PostgreSQL
+server. The tests start their own server on a local socket and delete it again.
+Only installing the dependencies needs a connection.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --only-binary=:all: --require-hashes -r requirements-service.lock
+python -m pip install --no-index --no-build-isolation --no-deps --editable .
+python -m testkit --once
+```
+
+The last command starts the real program and a made-up factory around it. One
+job goes from the request to a recorded result. The output counts one start and
+one release of input.
+
+### Test it
+
+```sh
+python -m testkit --all --result result.json
+```
+
+This runs every test in several processes and takes about a minute on a large
+machine. `python -m pytest -q tests` runs the same tests in one process.
+
+- An observer that the service cannot influence counts each start and each
+  release of input.
+- A test that is skipped or gives no result fails the whole run.
+- [scenarios.json](testkit/scenarios.json) names the test for each ratified
+  scenario. The run fails when one of them was not shown.
+- [testkit/broken](testkit/broken/__init__.py) holds versions that are broken on
+  purpose. Each one names the test that must notice it.
+- [testkit/settings](testkit/settings) holds the settings of three made-up
+  factories. The same tests run with each of them.
+
+### Start it yourself
+
+`omnigate serve --settings FILE` starts the service. It needs an empty
+PostgreSQL database, a folder for its own state and the address of each part.
+[settings.json](src/omnigate/service/formats/settings.json) describes the file.
+When a setting is wrong, the service names it and does not start.
+
 ## Ring rules
 
-omniGate decides which worker and machine run an approved job. The **ring
-rules** are the part that decides whether a machine in a shared group may take
-a job. This package evaluates them offline, on made-up examples. The omniGate
-service does not exist yet.
+The **ring rules** decide whether a machine in a shared group may take a job.
+This package also evaluates them offline, on made-up examples. The service asks
+them for [every such decision](docs/ring-rules-trial.md).
 
 ### Use them from another component
 
@@ -55,18 +111,18 @@ print(ring_rules.evaluate())
 | `Difference`, `Invalid` | The two errors a caller has to handle |
 | `INTERFACE_VERSION` | Goes up when an existing user has to change something |
 
-### Test them
+### Test them alone
 
-Use Python 3.12 on Linux, and Node.js 22 or later for the second reader. Only
-installing the dependencies needs a connection. No other Foundry repository is
-needed.
+The ring rules need no database and none of the service's packages. Use Python
+3.12 on Linux, and Node.js 22 or later for the second reader. Only installing
+the dependencies needs a connection. No other Foundry repository is needed.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --only-binary=:all: --require-hashes -r requirements.lock
 python -m pip install --no-index --no-build-isolation --no-deps .
-python -m pytest -q tests
+python -m pytest -q tests/rings tests/test_installed.py tests/test_interface.py
 omnigate-rings --all --compare
 omnigate-rings --case C05 --compare
 ```

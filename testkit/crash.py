@@ -22,8 +22,9 @@ class Points:
         self.passed = []
 
     def reach(self, name):
+        """`stop_at` is the number of a point, or a name: then the first point with it."""
         self.passed.append(name)
-        if len(self.passed) == self.stop_at:
+        if self.stop_at in (len(self.passed), name) and not (name == self.stop_at and self.passed.count(name) > 1):
             raise Stopped(name)
 
     @contextmanager

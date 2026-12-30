@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:omnigate:provisional:settings",
+  "description": "PROVISIONAL. Everything that differs between factories.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "mode", "run", "issuer", "state", "database", "listen", "parts", "launchers", "executors", "machines", "profiles", "owner", "policy", "charge", "limits"],

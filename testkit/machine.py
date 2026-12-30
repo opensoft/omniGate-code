@@ -209,8 +209,9 @@ class Machine:
             if not self.next():
                 return None
         wanted = next(x for x in self.launches if job in (None, x[0]))
+        entry = self.fetch(*wanted)
         self.launches.remove(wanted)
-        return self.fetch(*wanted)
+        return entry
 
     def go(self, entry=None, rounds=6):
         """Redeem, start, work, report the result and prove the end."""
