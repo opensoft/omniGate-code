@@ -138,9 +138,17 @@ def broken(name):
         }
 
 
-def git(*words):
-    done = subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, text=True)
+def output(*words):
+    """What a program prints, or nothing if it is missing or fails."""
+    try:
+        done = subprocess.run(words, capture_output=True, text=True)
+    except OSError:
+        return None
     return done.stdout if done.returncode == 0 else None
+
+
+def git(*words):
+    return output("git", "-C", str(ROOT), *words)
 
 
 def tested():
@@ -164,21 +172,21 @@ def result():
     faults = [broken(name) for name in BROKEN]
     passed = sum(row["status"] == "passed" for row in checks)
     good = passed == len(checks) > 0 and all(fault["noticed"] for fault in faults)
-    commit, changed = git("rev-parse", "HEAD"), git("status", "--porcelain")
+    commit, changed, node = git("rev-parse", "HEAD"), git("status", "--porcelain"), output("node", "--version")
     return {
         "format": RESULT,
         "status": "passed" if good else "failed",
         **({"why": why} if why else {}),
         "started": f"{started:%Y-%m-%dT%H:%M:%SZ}",
         "finished": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
-        "source": {"repository": REPOSITORY, "commit": commit and commit.strip(), "changed": bool(changed)},
+        "source": {"repository": REPOSITORY, "commit": commit and commit.strip(), "changed": None if changed is None else bool(changed)},
         "tested": tested(),
         "tests": {"group": GROUP, "collected": len(checks), "passed": passed, "failed": len(checks) - passed},
         "checks": checks,
         "broken_versions": faults,
         "environment": {
             "python": platform.python_version(),
-            "node": subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip(),
+            "node": node and node.strip(),
             "system": platform.system(),
         },
     }

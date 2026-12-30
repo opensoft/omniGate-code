@@ -109,6 +109,17 @@ def test_the_record_names_the_commit_the_cases_and_the_broken_versions(monkeypat
         kit.record()
 
 
+def test_a_missing_program_does_not_hide_the_result(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    found = kit.result()
+    assert found["source"] == {"repository": kit.REPOSITORY, "commit": None, "changed": None}
+    assert found["environment"]["node"] is None
+    assert found["status"] == "failed"
+    assert {row["readers"]["javascript"] for row in found["checks"]} == {"failed: independent reader unavailable"}
+    with pytest.raises(SystemExit, match="unchanged git checkout"):
+        kit.record()
+
+
 def test_the_command_prints_what_it_found(result, monkeypatch, capsys):
     for status, code in (("passed", 0), ("failed", 1)):
         monkeypatch.setattr(kit, "result", lambda: result | {"status": status})

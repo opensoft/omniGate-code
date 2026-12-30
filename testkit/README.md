@@ -27,7 +27,7 @@ The format is `omnigate.ring-rules-result.1`.
 | --- | --- |
 | `status` | `passed` only if every example passed and every broken version was noticed |
 | `why` | Only when the examples could not be read: the reason |
-| `source` | The repository and commit, and whether the checkout had changes. The commit is empty without git. |
+| `source` | The repository and commit, and whether the checkout had changes. Both are empty without git. |
 | `tested` | Version, interface version, whether it can start as a service, and the digests |
 | `tests` | The group and the number of examples |
 | `checks` | Each example with the digests of its input and expected decision, and the outcome of each reader |
