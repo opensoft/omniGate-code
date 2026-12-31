@@ -6,11 +6,11 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 import psycopg
 
-from .. import admission, callers, canonical, choice, contact, operate, recovery, results, settle
+from .. import admission, callers, canonical, choice, contact, journals, operate, recovery, results, settle
 from ..answers import Again, Answer, Forbid, Refuse, Unknown
 from ..formats import problem
 from ..identity import Stranger
-from ..ports import Silent
+from ..ports import Refused, Silent
 from ..records.store import Restored
 
 log = logging.getLogger(__name__)
@@ -39,12 +39,33 @@ READS = {"status", "evidence", "receipt", "capabilities", "look", "show", "permi
 
 def answer(svc, way, operation, token, raw):
     """One request. Returns the status and the answer, whatever happens."""
+    status, body = answered(svc, way, operation, token, raw)
+    return status, timed(svc, way, body)
+
+
+def timed(svc, way, body):
+    """A machine compares its own clock with the time at which the answer leaves."""
+    if way != "host":
+        return body
+    try:
+        return body | {"time": svc.clock.exact()}
+    except (Silent, Stranger, Refused):
+        return body
+
+
+def answered(svc, way, operation, token, raw):
     said = None
     try:
         who = person(svc, way, token)
         with svc.store.pinned():
+            said = read(svc, way, operation, who, raw)
+            if way == "host":
+                # Whatever ends the call here is the whole answer. It counts as no contact.
+                marks, said = opened(said)
+                journals.admit(svc, who["name"], operation, marks, said)
+                who["mark"] = marks and marks["newest"]
             try:
-                said = read(svc, way, operation, who, raw)
+                fits(way, operation, said)
                 status, body = 200, WAYS[way][operation](svc, who, said)
             except Answer as fault:
                 status, body = fault.status, fault.body
@@ -89,11 +110,22 @@ def read(svc, way, operation, who, raw):
         if way == "host":
             choice.note(svc, "unusable request", who["name"], None, None, operation=operation, why=str(fault))
         raise Refuse(f"the request is not usable JSON: {fault}") from fault
+    return said
+
+
+def opened(said):
+    """The two journal marks and the call itself."""
+    wrong = problem("host-call", said)
+    if wrong:
+        raise Refuse("the request has the wrong form", field=wrong[0])
+    return said.get("marks"), said["call"]
+
+
+def fits(way, operation, said):
     if operation != "submit":
         wrong = problem(way, {operation: said})
         if wrong:
             raise Refuse("the request has the wrong form", field=wrong[0])
-    return said
 
 
 def told(svc, way, operation, who, said, body):
@@ -137,7 +169,7 @@ def application(svc):
             size = -1
         most = JOURNAL if (way, operation) == ("host", "journal") else MOST
         if environ["REQUEST_METHOD"] != "POST" or not 0 <= size <= most:
-            status, said = 422, Refuse(f"send a POST with at most {most // 1024 // 1024} MiB").body
+            status, said = 422, timed(svc, way, Refuse(f"send a POST with at most {most // 1024 // 1024} MiB").body)
         else:
             raw = environ["wsgi.input"].read(size)
             status, said = answer(svc, way, operation, token if scheme == "Bearer" else "", raw)

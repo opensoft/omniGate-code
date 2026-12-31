@@ -15,7 +15,7 @@ scenario = pytest.mark.scenario
 
 def test_each_way_accepts_only_its_own_role(world):
     w = world()
-    people = w.people | {"host": w.machines["m1"].identity, "decision": w.issuer.identity("decision", "anna", kind="person")}
+    people = w.people | {"host": w.identities["m1"], "decision": w.issuer.identity("decision", "anna", kind="person")}
     for way, operations in WAYS.items():
         for role, person in people.items():
             for operation in operations:

@@ -12,6 +12,7 @@ from .ports import Refused, Silent, Stranger
 STEPS = {
     "choice accepted": lambda rows, a: a["choice"] is not None,
     "input received": lambda rows, a: closing.redeemed(rows, a) is not None,
+    "start allowed": lambda rows, a: a["allowed"] is not None,
     "start reported": lambda rows, a: a["started"] is not None,
     "result reported": lambda rows, a: rows.one(
         "SELECT 1 FROM results WHERE job = %s AND number = %s AND machine = %s", *closing.spot(a)

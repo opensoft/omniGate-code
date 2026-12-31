@@ -33,11 +33,18 @@ machine that may do the job, reserves a place there and issues a permit. The
 machine then chooses a free worker, and omniGate checks that choice before it
 releases any input. It never starts one job twice.
 
-This version is for **standalone tests only**. It refuses to start for real
-work, takes no key from outside and talks only to made-up parts. Every format
-that openXfactory has not published yet is marked `provisional`. The
-[ratified requirements](https://github.com/opensoft/omniGate-spec/tree/88a439f6203449622aecc7032363578074ca3083/openspec/changes/add-standalone-service)
-say what it has to do.
+This version is for **tests only**. It refuses to start for real work, takes no
+key from outside and lets only made-up parts decide. It has two modes:
+
+- In a **standalone test** the machine is made up too.
+- In a **combination test** the machine is a real one outside this kit, with
+  made-up work.
+
+Every format that openXfactory has not published yet is marked `provisional`.
+Two texts say what the service has to do: the
+[ratified requirements](https://github.com/opensoft/omniGate-spec/blob/10752bb0e54a1a62f3ae9a4bd6879b28dcdd2e9c/openspec/specs/omnigate-service/spec.md)
+and the
+[ratified change for combination tests](https://github.com/opensoft/omniGate-spec/blob/10752bb0e54a1a62f3ae9a4bd6879b28dcdd2e9c/openspec/changes/add-omnimanager/specs/omnigate-service/spec.md).
 
 ### See one job run
 
@@ -63,8 +70,8 @@ one release of input.
 python -m testkit --all --result result.json
 ```
 
-This runs every test in several processes and takes about a minute on a large
-machine. `python -m pytest -q tests` runs the same tests in one process.
+This runs every test in several processes and takes between one and two minutes
+on a large machine. `python -m pytest -q tests` runs the same tests in one process.
 
 - An observer that the service cannot influence counts each start and each
   release of input.
@@ -75,6 +82,34 @@ machine. `python -m pytest -q tests` runs the same tests in one process.
   purpose. Each one names the test that must notice it.
 - [testkit/settings](testkit/settings) holds the settings of three made-up
   factories. The same tests run with each of them.
+
+### Test a machine side against it
+
+A machine side is a program such as omniManager. Two things help to build one:
+
+- The [examples](examples/machine/README.md) show every message with its exact
+  bytes, digests and signatures. You can use them without any code of omniGate.
+- The kit can serve one combination test. It starts the service and the made-up
+  factory, and writes a set-up file for one machine:
+
+```sh
+python -m testkit --serve 127.0.0.1:8080 --folder out --result result.json
+```
+
+Give `out/machine.json` to the machine. It holds the machine's keys for this
+test, so keep it private. The kit then takes one order in each line, for example
+`job hello` or `at after input lose`. `help` lists them all, and `end` stops the
+test and deletes everything but the result.
+
+To see it work without a real machine, start the made-up one in a second
+terminal:
+
+```sh
+python -m testkit.alone --setup out/machine.json --starts starts.jsonl
+```
+
+The kit listens on the address that you name and nowhere else. The connection is
+not encrypted, so use an address that only the test machine can reach.
 
 ### Start it yourself
 

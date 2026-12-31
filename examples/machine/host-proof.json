@@ -1,0 +1,39 @@
+{
+ "about": "A machine makes this for each redemption. The signature covers everything beside it.",
+ "signed_by": "machine",
+ "message": {
+  "body": {
+   "host": "m1",
+   "lease": "lease-m1-1",
+   "permit": "p-0123456789abcdef0123456789abcdef",
+   "nonce": "n-0123456789abcdef",
+   "at": "2026-01-05T10:00:05Z"
+  },
+  "signature": "oTzFQ5eXW7q_OuUg5FPVp-fIU_pG049kJTyezc6ibP6j07UGg_ZWASuOP5SlyDMSlTCIPkUWZ0NdR52_qJFQDQ"
+ },
+ "sent": {
+  "host": "m1",
+  "lease": "lease-m1-1",
+  "permit": "p-0123456789abcdef0123456789abcdef",
+  "nonce": "n-0123456789abcdef",
+  "at": "2026-01-05T10:00:05Z",
+  "signature": "oTzFQ5eXW7q_OuUg5FPVp-fIU_pG049kJTyezc6ibP6j07UGg_ZWASuOP5SlyDMSlTCIPkUWZ0NdR52_qJFQDQ"
+ },
+ "bytes": "{\"at\":\"2026-01-05T10:00:05Z\",\"host\":\"m1\",\"lease\":\"lease-m1-1\",\"nonce\":\"n-0123456789abcdef\",\"permit\":\"p-0123456789abcdef0123456789abcdef\"}",
+ "digest": "sha256:11c56ef7eeb1c7da470bcdbf4164aec1afb769a46ffa2025fb72cb3aa5e9cdc9",
+ "changed": [
+  {
+   "what": "it has another one-time value",
+   "message": {
+    "body": {
+     "host": "m1",
+     "lease": "lease-m1-1",
+     "permit": "p-0123456789abcdef0123456789abcdef",
+     "nonce": "n-other",
+     "at": "2026-01-05T10:00:05Z"
+    },
+    "signature": "oTzFQ5eXW7q_OuUg5FPVp-fIU_pG049kJTyezc6ibP6j07UGg_ZWASuOP5SlyDMSlTCIPkUWZ0NdR52_qJFQDQ"
+   }
+  }
+ ]
+}

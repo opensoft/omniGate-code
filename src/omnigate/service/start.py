@@ -28,7 +28,7 @@ def identities(parts):
             raise NotStarted(setting, f"it proves no identity of this test run ({fault})") from fault
 
 
-def database(settings, store, mark):
+def database(settings, store, mark, journals):
     """Bind an empty database at the first start, and refuse one that belongs elsewhere."""
     if mark.run is not None and mark.run != settings.run:
         raise NotStarted("state", "this folder belongs to another test run")
@@ -39,6 +39,9 @@ def database(settings, store, mark):
                 found = conn.execute("SELECT * FROM run").fetchone() if "run" in tables else None
                 if found is None or found.get("run") != settings.run:
                     raise NotStarted("database", "it holds records that do not belong to this test run")
+                if found["mode"] != settings.mode:
+                    raise NotStarted("mode", f"the records of this test run were made in the mode {found['mode']!r}")
+                called = [row["machine"] for row in conn.execute("SELECT machine FROM machines WHERE called ORDER BY machine")]
     except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable) as fault:
         raise NotStarted("database", "it holds records that do not belong to this test run") from fault
     except psycopg.OperationalError as fault:
@@ -47,6 +50,10 @@ def database(settings, store, mark):
         raise NotStarted("state", "the recovery number of these records is missing")
     if mark.recovery is not None and mark.key() is None:
         raise NotStarted("state", "the signing key of this test run is missing")
+    if tables:
+        gone = journals.missing(called)
+        if gone:
+            raise NotStarted("state", f"{gone}, so nobody could notice a machine that was set back")
     try:
         store.alone()
     except Busy as fault:
@@ -56,8 +63,9 @@ def database(settings, store, mark):
         mark.raise_to(settings.run, 1)
         mark.move(0)
     if not tables:
+        journals.make()
         with store.connection() as conn, conn.transaction():
-            conn.execute(schema())
+            conn.execute(schema(settings.mode))
             conn.execute("INSERT INTO run (run, recovery) VALUES (%s, %s)", [settings.run, mark.recovery])
 
 

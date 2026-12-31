@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:host-answers",
+  "description": "PROVISIONAL. What a machine is answered, one property for each operation.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "maxProperties": 1,
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "exact": {
+      "description": "To the millisecond.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "count": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "names": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 200}},
+    "program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "digest"],
+      "properties": {
+        "name": {"$ref": "#/$defs/id"},
+        "version": {"$ref": "#/$defs/id"},
+        "digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worker", "version", "copy", "binding", "executor"],
+      "properties": {
+        "worker": {"$ref": "#/$defs/id"},
+        "version": {"$ref": "#/$defs/id"},
+        "copy": {"$ref": "#/$defs/number"},
+        "binding": {"$ref": "#/$defs/count"},
+        "executor": {"$ref": "#/$defs/program"}
+      }
+    },
+    "standing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "number", "do"],
+      "properties": {
+        "job": {"$ref": "#/$defs/long"},
+        "number": {"$ref": "#/$defs/number"},
+        "do": {"enum": ["go on", "stop"]},
+        "reason": {"type": "string"},
+        "worker_record": {"$ref": "urn:omnigate:provisional:worker-record"}
+      }
+    },
+    "last_word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "number", "do"],
+      "properties": {
+        "job": {"$ref": "#/$defs/long"},
+        "number": {"$ref": "#/$defs/number"},
+        "do": {"enum": ["go on", "stop"]},
+        "reason": {"type": "string"}
+      }
+    },
+    "proof": {"description": "Whether the proof counts.", "type": "boolean"},
+    "later": {"description": "Whether a proof that does not count can still count later.", "type": "boolean"},
+    "refusal": {
+      "description": "Nothing was accepted. An order for this attempt may stand beside it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "reason"],
+      "properties": {
+        "class": {"enum": ["refused", "no effect, send again", "unknown effect"]},
+        "reason": {"type": "string"},
+        "time": {"$ref": "#/$defs/exact"},
+        "attempts": {"type": "array", "items": {"$ref": "#/$defs/standing"}},
+        "field": {"description": "What has the wrong form.", "type": "string"},
+        "do": {"const": "stop"},
+        "start_allowed": {
+          "description": "The service had already said to go on with this start.",
+          "const": true
+        },
+        "proof": {"$ref": "#/$defs/proof"},
+        "later": {"$ref": "#/$defs/later"},
+        "job": {"type": "string"},
+        "look": {"type": "string"}
+      }
+    },
+    "other": {
+      "description": "The service has another journal mark of this machine and did nothing with the call.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "reason", "journal"],
+      "properties": {
+        "class": {"const": "other journal mark"},
+        "reason": {"type": "string"},
+        "time": {"$ref": "#/$defs/exact"},
+        "journal": {
+          "description": "What the service has. Null when it has none. The word lost when the journal was lost before its first mark.",
+          "anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}, {"const": "lost"}]
+        }
+      }
+    }
+  },
+  "properties": {
+    "health": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "out_of_service"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "out_of_service": {"type": "boolean"},
+            "send": {
+              "description": "The service asks for the whole journal.",
+              "const": "journal"
+            },
+            "start": {
+              "description": "The last word before a start.",
+              "$ref": "#/$defs/last_word"
+            }
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "launch"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "launch": {
+              "anyOf": [
+                {"type": "null"},
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["job", "attempt", "machine"],
+                  "properties": {
+                    "job": {
+                      "$ref": "#/$defs/long"
+                    },
+                    "attempt": {
+                      "$ref": "#/$defs/number"
+                    },
+                    "machine": {
+                      "$ref": "#/$defs/id"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "permit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "permit"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "permit": {"$ref": "urn:omnigate:provisional:permit"}
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "redeem": {
+      "anyOf": [
+        {
+          "description": "The input. The start may follow after the last word.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "class",
+            "do",
+            "permit",
+            "choice",
+            "command",
+            "order",
+            "inputs",
+            "worker_record",
+            "source",
+            "evidence"
+          ],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "do": {"const": "start"},
+            "permit": {"$ref": "#/$defs/id"},
+            "choice": {"$ref": "#/$defs/choice"},
+            "command": {"$ref": "#/$defs/digest"},
+            "order": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["command", "actions", "addresses", "scope"],
+              "properties": {
+                "command": {"$ref": "#/$defs/digest"},
+                "actions": {"$ref": "#/$defs/names"},
+                "addresses": {"$ref": "#/$defs/names"},
+                "scope": {"$ref": "#/$defs/id"}
+              }
+            },
+            "inputs": {
+              "type": "object",
+              "additionalProperties": {"type": "string"}
+            },
+            "worker_record": {"$ref": "urn:omnigate:provisional:worker-record"},
+            "source": {
+              "description": "The result has to name it.",
+              "$ref": "#/$defs/id"
+            },
+            "evidence": {
+              "description": "The evidence that the result has to name.",
+              "$ref": "#/$defs/names"
+            }
+          }
+        },
+        {
+          "description": "Only something that can still come is missing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "do"],
+          "properties": {
+            "class": {"const": "waiting"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "do": {"const": "ask again"}
+          }
+        },
+        {
+          "description": "The choice was refused.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "do", "reason", "choice_at_fault"],
+          "properties": {
+            "class": {"const": "refused"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "do": {"const": "choose again"},
+            "reason": {"type": "string"},
+            "choice_at_fault": {
+              "description": "Whether the choice itself was the cause. Only then does another one help.",
+              "type": "boolean"
+            }
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "return": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "proof"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "proof": {"$ref": "#/$defs/proof"},
+            "later": {"$ref": "#/$defs/later"}
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "started": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            }
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "result"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "result": {"enum": ["waiting", "recorded", "refused"]},
+            "proof": {"$ref": "#/$defs/proof"},
+            "later": {"$ref": "#/$defs/later"}
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "ended": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class", "proof"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            },
+            "proof": {"$ref": "#/$defs/proof"},
+            "later": {"$ref": "#/$defs/later"}
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    },
+    "journal": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["class"],
+          "properties": {
+            "class": {"const": "accepted"},
+            "time": {
+              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "$ref": "#/$defs/exact"
+            },
+            "attempts": {
+              "description": "Whether the work of each attempt goes on.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/standing"}
+            }
+          }
+        },
+        {"$ref": "#/$defs/refusal"},
+        {"$ref": "#/$defs/other"}
+      ]
+    }
+  }
+}

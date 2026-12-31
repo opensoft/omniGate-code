@@ -16,19 +16,22 @@ class Observer:
         self.releases = Counter()   # by permit: every answer that held input
         self.released = {}          # by permit: each different one-time value and input
         self.forbidden = Counter()  # what a machine tried and the service refused
+        self.away = 0               # calls of somebody whom the service does not know
         self.running = set()
         self.most = 0
 
     def answer(self, operation, body, status, said):
         """One answer of the service, before anything can lose it."""
         with self.lock:
+            if status == 403 and "do" not in said and "proof" not in said:
+                self.away += 1
             if operation == "redeem":
-                permit = body["permit"]["body"].get("permit")
+                permit = ((body.get("permit") or {}).get("body") or {}).get("permit")
                 if status == 200 and "inputs" in said:
                     self.releases[permit] += 1
-                    self.released.setdefault(permit, set()).add(body["nonce"])
+                    self.released.setdefault(permit, set()).add(body.get("nonce"))
                 elif status != 200:
-                    self.forbidden[said["reason"]] += 1
+                    self.forbidden[said.get("reason")] += 1
 
     def start(self, job, number, machine, worker, copy):
         with self.lock:
@@ -36,6 +39,12 @@ class Observer:
             self.started.append((job, number, machine, worker, copy))
             self.running.add((job, number))
             self.most = max(self.most, len(self.running))
+
+    def only_starts(self):
+        """For a machine whose answers are already counted on the wire."""
+        seen = Observer()
+        seen.start, seen.end = self.start, self.end
+        return seen
 
     def end(self, job, number):
         with self.lock:
@@ -50,5 +59,6 @@ class Observer:
                 "answers_with_input": sum(self.releases.values()),
                 "most_values_for_one_permit": max(map(len, self.released.values()), default=0),
                 "most_running_at_once": self.most,
+                "calls_of_strangers": self.away,
                 "refused": dict(sorted(self.forbidden.items())),
             }

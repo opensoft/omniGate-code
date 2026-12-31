@@ -163,6 +163,7 @@ def test_a_result_without_a_release_is_refused(world):
     w = world()
     job, machine, entry = signed_out(w)
     entry["input"] = {"inputs": {"text": "abc"}, "order": w.requests[job]["record"]["order"], "command": w.requests[job]["record"]["command"]}
+    entry["input"] |= {name: w.requests[job]["record"][name] for name in ("source", "evidence")}
     machine.work(entry)
     assert machine.report_result(entry)["result"] == "refused"
 

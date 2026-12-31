@@ -56,6 +56,8 @@ def condition(svc, at, machine):
     wrong = []
     if machine["out"]:
         wrong.append("the machine is out of service")
+    if machine["report"].get("not_fit"):
+        wrong.append(f"the machine says that it is not fit: {machine['report']['not_fit']}")
     seen = min(machine["report"]["at"], machine["reported"])
     if moments.age(seen, at) > svc.settings.limits["health_seconds"]:
         wrong.append("the health report is too old")

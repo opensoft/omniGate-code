@@ -2,7 +2,6 @@
 
 from . import closing, placement
 from .answers import Forbid, Unknown
-from .settings import MODE
 
 HIDDEN = "this job is not shown to this caller"
 
@@ -73,14 +72,15 @@ def evidence(svc, who, said):
     with svc.store.read() as rows:
         job = visible(rows, who, said["job"])
         found = rows.all("SELECT * FROM results WHERE job = %s ORDER BY id", job["job"])
-        # The machine makes up its own names. Only those that the job asked for are shown.
+        # The machine makes up its own names. Only those that the job asked for are shown. Its words
+        # about a failure may name what runs there, so a caller hears only that the command failed.
         asked = set(job["request"]["record"].get("evidence", [])) if job["request"] else set()
         return {
             "class": "accepted", "job": job["job"],
             "results": [
                 {
                     "attempt": r["number"], "at": r["at"], "state": r["state"], "why": r["reason"], "digest": r["digest"],
-                    "output": r["body"]["output"]["digest"], "exit": r["body"]["exit"],
+                    "output": r["body"].get("output", {}).get("digest"), "exit": r["body"]["exit"], "failed": "failed" in r["body"],
                     "evidence": {k: v for k, v in r["body"]["evidence"].items() if k in asked},
                     "used": r["body"]["used"], "not_measured": r["missing"],
                 }
@@ -102,7 +102,7 @@ def receipt(svc, who, said):
 def capabilities(svc, who, said):
     limits = svc.settings.limits
     return {
-        "class": "accepted", "mode": MODE,
+        "class": "accepted", "mode": svc.settings.mode,
         "operations": ["submit", "status", "stop", "evidence", "receipt", "capabilities"],
         "versions": {"request": ["provisional.omnigate.request.1"], "record": ["provisional.omnigate.job-record.1"]},
         "jobs": ["fixed-command"], "capability_ids": ["fixed-command"], "classes": ["standard"], "levels": [1],

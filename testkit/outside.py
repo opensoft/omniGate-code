@@ -44,7 +44,9 @@ class Outside(World):
         line = self.program.stdout.readline()
         if not line:
             raise NoStart(self.program.communicate(timeout=10)[1])
-        self.port = json.loads(line)["listens"]
+        said = json.loads(line)
+        self.port = said["listens"]
+        self.tell_key(said["key"])
         self.service = self
         return self
 
@@ -77,20 +79,11 @@ class Outside(World):
         return self.send(way, operation, (who or self.people[way]).token, body)
 
     def host(self, machine, operation, body):
-        return self.send("host", operation, machine.identity.token, body)
+        return self.send("host", operation, machine.token, body)
 
     def work(self, passes=1):
         """The program works by itself. This only gives it the time for some passes."""
         time.sleep(0.12 * passes)
-
-    def until(self, check, seconds=20):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            found = check()
-            if found:
-                return found
-            time.sleep(0.03)
-        raise TimeoutError("this did not happen in time")
 
     def rows(self, query, *args):
         with psycopg.connect(self.server.dsn(self.database), row_factory=dict_row, autocommit=True) as conn:

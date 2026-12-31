@@ -18,6 +18,9 @@ class TestClock:
         with self.lock:
             return self.at
 
+    def exact(self):
+        return self.now()[:-1] + ".000Z"
+
     def pass_(self, seconds=0, days=0):
         with self.lock:
             self.at = moments.later(self.at, seconds, days)

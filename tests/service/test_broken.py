@@ -12,8 +12,10 @@ from testkit.outside import NoStart, Outside
 
 scenario = pytest.mark.scenario
 ROOT = Path(__file__).parents[2]
-# These two are about the kit itself and not about a rule of the service.
-KIT = {"test_broken.py", "test_database.py", "test_result_file.py", "test_scenarios.py", "test_testkit.py"}
+# These are about the kit itself and not about a rule of the service.
+KIT = {
+    "test_broken.py", "test_database.py", "test_outside_machine.py", "test_result_file.py", "test_scenarios.py", "test_testkit.py",
+}
 
 
 class Program(Outside):

@@ -48,23 +48,8 @@ class Walk:
                 w.health()
 
     def go_on(self, machine, entry):
-        """What this machine does next. A machine repeats what was not answered."""
-        steps = entry["steps"]
-        if entry["closed"] or entry["result"] and "result reported" in steps:
-            machine.report_end(entry, entry.get("proof"))
-            if entry["result"] is None:
-                self.entry = None       # nothing started here, so the job may come again
-        elif entry["state"] == "new":
-            if machine.redeem(entry).get("do") == "stop":
-                machine.close(entry)
-        elif entry["state"] == "released":
-            machine.start(entry)
-        elif entry["state"] == "running" and "start reported" not in steps:
-            machine.report_start(entry)
-        elif entry["state"] == "running":
-            machine.work(entry)
-        else:
-            machine.report_result(entry)
+        if machine.go_on(entry) and entry["result"] is None:
+            self.entry = None       # nothing started here, so the job may come again
 
 
 def walk(w, stop_at=None, stop=False):

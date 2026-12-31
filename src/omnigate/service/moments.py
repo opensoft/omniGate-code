@@ -19,6 +19,11 @@ def read(moment):
     return datetime.strptime(moment, FORM).replace(tzinfo=UTC)
 
 
+def exact(when):
+    """For the answers to a machine, which compares its own clock with this."""
+    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.") + f"{when.microsecond // 1000:03d}Z"
+
+
 def later(moment, seconds=0, days=0):
     return text(read(moment) + timedelta(seconds=seconds, days=days))
 
@@ -31,3 +36,6 @@ def age(moment, now):
 class System:
     def now(self):
         return text(datetime.now(UTC))
+
+    def exact(self):
+        return exact(datetime.now(UTC))

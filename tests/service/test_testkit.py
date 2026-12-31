@@ -54,7 +54,7 @@ def test_the_observer_counts_what_it_sees():
     seen.end("j", 1)
     assert seen.counts() == {
         "starts": 2, "most_starts_of_one_job": 2, "permits_that_released_input": 1, "answers_with_input": 2,
-        "most_values_for_one_permit": 2, "most_running_at_once": 2, "refused": {"used": 1},
+        "most_values_for_one_permit": 2, "most_running_at_once": 2, "calls_of_strangers": 0, "refused": {"used": 1},
     }
 
 

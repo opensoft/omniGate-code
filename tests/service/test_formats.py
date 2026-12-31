@@ -6,8 +6,13 @@ from importlib.resources import files
 import pytest
 
 from omnigate.service import formats
+from testkit.steps import released
 
-NAMES = ["answers", "caller", "decision", "host", "operator", "request", "settings"]
+scenario = pytest.mark.scenario
+NAMES = [
+    "answers", "caller", "command", "decision", "host", "host-answers", "host-call", "machine", "operator", "permit",
+    "request", "settings", "worker-record",
+]
 UNKNOWN = "provisional.omnigate.request.9"
 
 
@@ -86,3 +91,36 @@ def test_a_missing_name_is_named(world, path):
     del part[path[-1]]
     status, said = w.submit(made, approve=False)
     assert status == 422 and said.get("field") == ".".join(path), said
+
+
+def test_the_set_up_file_of_the_made_up_machine_has_its_format(world):
+    w = world()
+    for machine in w.machines.values():
+        made = machine.setup | {"service": machine.setup["service"] | {"url": "http://127.0.0.1:1"}}
+        assert formats.problem("machine", made) is None
+        assert formats.problem("machine", made | {"service": {"url": "http://127.0.0.1:1"}}) == ("service.key", "this is missing")
+        assert formats.problem("machine", made | {"enrollment": "x"}) == ("enrollment", "this name is not known")
+
+
+@scenario("An answer changes its form")
+@pytest.mark.parametrize("operation, change", [
+    ("health", {"more": 1}), ("health", {"time": "now"}), ("next", {"launch": 1}), ("redeem", {"source": None}),
+    ("redeem", {"do": "wait"}), ("permit", {"permit": {}}),
+])
+def test_an_answer_in_another_form_is_noticed(world, operation, change):
+    """The test kit compares every answer to a machine with its published format, in every test."""
+    w = world()
+    said = {}
+    for machine in w.machines.values():
+        def send(asked, body, real=machine.send):
+            status, found = real(asked, body)
+            said.setdefault(asked, found)
+            if status == 200 and found.get("do", "start") == "start":
+                said[asked] = found
+            return status, found
+        machine.send = send
+    released(w)
+    w.health()
+    assert w.fitting(operation, 200, said[operation])
+    with pytest.raises(AssertionError, match="does not have its format"):
+        w.fitting(operation, 200, said[operation] | change)

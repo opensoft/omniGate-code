@@ -16,15 +16,37 @@ def test_every_scenario_has_a_test():
 
 
 def test_the_list_and_the_tests_agree():
-    """After a change: `python -m testkit.coverage SPEC` writes the list again."""
+    """After a change: `python -m testkit.coverage SPEC CHANGE` writes the list again."""
     listed = {s["name"]: s["tests"] for r in coverage.listed()["requirements"] for s in r["scenarios"]}
     assert coverage.marked() == listed
 
 
-def test_the_list_holds_the_whole_ratified_change():
+def test_the_list_holds_the_whole_ratified_specification():
     found = coverage.listed()
     names = coverage.names(found)
-    assert (len(found["requirements"]), len(names), len(set(names))) == (37, 167, 167)
+    assert (len(found["requirements"]), len(names), len(set(names))) == (43, 198, 198)
+
+
+SPEC = "## Requirements\n### Requirement: A\n#### Scenario: a\n### Requirement: B\n#### Scenario: b\n"
+
+
+def test_a_change_is_read_on_top_of_the_specification():
+    change = (
+        "## RENAMED Requirements\n- FROM: `### Requirement: A`\n- TO: `### Requirement: C`\n"
+        "## MODIFIED Requirements\n### Requirement: C\n#### Scenario: c\n#### Scenario: a\n"
+        "## ADDED Requirements\n### Requirement: D\n#### Scenario: d\n"
+    )
+    found = coverage.changed(coverage.read(SPEC), change)
+    assert [(r["name"], r["scenarios"]) for r in found] == [("C", ["c", "a"]), ("B", ["b"]), ("D", ["d"])]
+
+
+@pytest.mark.parametrize("change", [
+    "", "## REMOVED Requirements\n### Requirement: A\n", "## MODIFIED Requirements\n### Requirement: E\n#### Scenario: e\n",
+    "## RENAMED Requirements\n- FROM: `### Requirement: E`\n- TO: `### Requirement: F`\n",
+])
+def test_a_change_that_cannot_be_read_is_refused(change):
+    with pytest.raises(ValueError):
+        coverage.changed(coverage.read(SPEC), change)
 
 
 GOOD = """

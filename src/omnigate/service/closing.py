@@ -162,34 +162,62 @@ def genuine(proof):
     return "ended", proof.get("nothing_remains") is True
 
 
+def uncompared(tx, machine):
+    """After a recovery, an attempt of this machine that nobody knows here may still be found."""
+    row = tx.one("SELECT compared FROM machines WHERE machine = %s", machine)
+    return bool(tx.run["recovered"] and row and not row["compared"])
+
+
+def counted(how):
+    """What a machine hears about its proof: whether it counts, and when not, whether it still can."""
+    return {"proof": True} if how == "yes" else {"proof": False, "later": how == "later"}
+
+
+def told_of(proof):
+    """What a proof says about the end of the command. It is kept and shown, and it is no outcome."""
+    return {name: proof[name] for name in ("ended_by", "command", "used") if name in proof} or None
+
+
 def prove(svc, tx, machine, job, number, proof):
-    """Use a machine's own proof for this number on this machine, and for nothing else."""
+    """Use a machine's own proof for this number on this machine, and for nothing else.
+
+    Returns whether it counts: `yes`, `no`, or `later` while a comparison may still find the attempt.
+    """
     shown = genuine(proof)
     attempt = attempt_of(tx, job, number, machine)
     lost = listed_of(tx, job, number, machine)
     if shown is None:
         tx.event("no proof", machine, job, number, machine, proof=proof)
-        return False
+        return "no"
     keep_for_comparison(tx, machine, job, number, proof)
     if attempt is None and lost is None:
         tx.event("proof for an unknown attempt", machine, job, number, machine, proof=proof)
-        return False
+        return "later" if uncompared(tx, machine) else "no"
     how, clean = shown
-    if how == "never started" and attempt and attempt["started"]:
-        tx.event("no proof", machine, job, number, machine, proof=proof, why="the machine reported a start before")
-        return False
-    tx.event("proof", machine, job, number, machine, what=how, clean=clean)
-    if lost and clean and lost["proof"] in (None, "checked"):
-        unblocked(tx, tx.set("listed", {"job": job, "number": number, "machine": machine}, proof=how))
+    if how == "never started" and attempt and (attempt["started"] or attempt["allowed"]):
+        why = "the machine reported a start before" if attempt["started"] else "the service had said to go on with the start"
+        tx.event("no proof", machine, job, number, machine, proof=proof, why=why)
+        if attempt["allowed"]:
+            hold(svc, tx, attempt, "the machine says that the work never started, but the start was allowed, so it may have started")
+        return "no"
+    ending = told_of(proof)
+    tx.event("proof", machine, job, number, machine, what=how, clean=clean, ending=ending)
+    if lost:
+        spot_ = {"job": job, "number": number, "machine": machine}
+        lost = tx.set("listed", spot_, ending=lost["ending"] or ending)
+        if clean and lost["proof"] in (None, "checked"):
+            unblocked(tx, tx.set("listed", spot_, proof=how))
     if attempt:
         first = attempt["proof"] or how
-        attempt = tx.set("attempts", key(attempt), proof=first, clean=attempt["clean"] or clean)
+        attempt = tx.set(
+            "attempts", key(attempt), proof=first, clean=attempt["clean"] or clean, ending=attempt["ending"] or ending,
+        )
     if clean and (attempt is None or reclaimed(tx, attempt)):
         release(tx, job, number, machine, how)
     if attempt:
         settled(svc, tx, attempt)
         free(tx, job, number)
-    return True
+    return "yes"
 
 
 def keep_for_comparison(tx, machine, job, number, proof):

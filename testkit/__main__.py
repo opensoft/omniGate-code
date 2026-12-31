@@ -2,6 +2,8 @@
 
 `python -m testkit --once` takes one made-up job through a real service program.
 `python -m testkit --all` runs every test, in several processes, and writes one result file.
+`python -m testkit --serve ADDRESS:PORT --folder FOLDER` serves one machine from outside. It takes one
+order in each line, and `help` lists them.
 """
 
 import argparse
@@ -9,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import run
+from . import run, serve
 from .database import Server
 from .outside import Outside
 
@@ -56,11 +58,21 @@ def main():
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument("--once", action="store_true", help="run one made-up job and stop")
     what.add_argument("--all", action="store_true", help="run every test")
-    parser.add_argument("--result", metavar="FILE", help="where to write the result of --all")
+    what.add_argument("--serve", metavar="ADDRESS:PORT", help="serve one machine from outside, on this address only")
+    parser.add_argument("--folder", help="where --serve writes the set-up file and the command file")
+    parser.add_argument("--command", metavar="FILE", help="the command file for --serve")
+    parser.add_argument("--limit", metavar="NAME=NUMBER", action="append", help="a limit of the service for --serve")
+    parser.add_argument("--result", metavar="FILE", help="where to write the result")
     parser.add_argument("--parts", type=int, help="how many processes share the tests")
     given = parser.parse_args()
     if given.all:
         return whole(given)
+    if given.serve:
+        if not given.folder:
+            parser.error("--serve needs --folder")
+        with Server() as server:
+            serve.run(server, given)
+        return 0
     with Server() as server:
         seen = once(server)
     print(json.dumps(seen, indent=2))

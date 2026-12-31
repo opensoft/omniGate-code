@@ -1,7 +1,7 @@
 -- The records of one test run. Times are UTC text in whole seconds, so that they sort.
 -- What must not exist twice is refused here, whatever the program does.
 
-CREATE DOMAIN mode AS text NOT NULL DEFAULT 'standalone-test' CHECK (VALUE = 'standalone-test');
+CREATE DOMAIN mode AS text NOT NULL DEFAULT '{mode}' CHECK (VALUE = '{mode}');  -- one mode for one database
 CREATE DOMAIN moment AS text CHECK (VALUE ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$');
 
 CREATE TABLE run (
@@ -75,11 +75,14 @@ CREATE TABLE attempts (
     worker text,
     copy integer,
     signout text CHECK (signout IN ('asked', 'given', 'refused')),
+    allowed moment,                             -- the service said to go on with the start
+    asked text,                                 -- a digest of that report, to tell the same one from another
     started moment,
     contact moment,
     covered moment,                             -- the end of the last signed copy of the worker record
     proof text CHECK (proof IN ('ended', 'never started')),
     clean boolean NOT NULL DEFAULT false,       -- proven that nothing of the attempt remains
+    ending jsonb,                               -- what the machine's proof says about the end of the command
     alert moment,
     PRIMARY KEY (job, number),
     CHECK ((state = 'closed') = (closed IS NOT NULL)),
@@ -87,6 +90,7 @@ CREATE TABLE attempts (
     CHECK ((state = 'held') = (held IS NOT NULL)),
     CHECK ((choice IS NULL) = (worker IS NULL) AND (choice IS NULL) = (copy IS NULL)),
     CHECK (signout IS NULL OR choice IS NOT NULL),
+    CHECK ((allowed IS NULL) = (asked IS NULL)),
     CHECK (NOT lists OR closed IS NULL OR closed = 'decided')
 );
 CREATE UNIQUE INDEX one_open_attempt ON attempts (job) WHERE state <> 'closed';
@@ -168,6 +172,7 @@ CREATE TABLE listed (
     lost text NOT NULL,                         -- the whole attempt, or the steps that it lost
     proof text CHECK (proof IN ('ended', 'never started', 'checked')),
     out boolean NOT NULL DEFAULT true,          -- the factory still shows a sign-out
+    ending jsonb,
     PRIMARY KEY (job, number, machine),
     FOREIGN KEY (job, under) REFERENCES attempts ON UPDATE CASCADE  -- a rebuilt attempt may get a higher number
 );
@@ -209,6 +214,7 @@ CREATE TABLE machines (
     report jsonb,
     reported moment,
     contact moment,
+    called boolean NOT NULL DEFAULT false,      -- its journal mark must exist from now on, see journals.py
     out boolean NOT NULL DEFAULT false,         -- out of service
     taken_out boolean NOT NULL DEFAULT false,   -- by an operator, and not only because it lost its journal
     why text,
@@ -288,6 +294,9 @@ BEGIN
     END IF;
     IF OLD.choice IS NOT NULL AND NEW.choice IS DISTINCT FROM OLD.choice THEN
         RAISE EXCEPTION 'an accepted choice stays' USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF OLD.allowed IS NOT NULL AND (NEW.allowed, NEW.asked) IS DISTINCT FROM (OLD.allowed, OLD.asked) THEN
+        RAISE EXCEPTION 'a start that was allowed stays allowed' USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN NEW;
 END $$;

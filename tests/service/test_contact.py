@@ -4,6 +4,7 @@ import pytest
 
 from omnigate.service import contact
 from omnigate.service.identity import signed
+from testkit.machine import Lost
 from testkit.steps import lost, running, signed_out
 
 scenario = pytest.mark.scenario
@@ -76,6 +77,43 @@ def test_a_new_signed_copy_needs_the_factory(world, how):
         new = told(machine, job)["worker_record"]
         assert signed(w.service.public, new["body"], new["signature"])
         assert new["body"]["until"] > first["body"]["until"]
+
+
+@scenario("The answer with the new copy is lost")
+def test_a_lost_answer_with_a_new_copy_ends_no_healthy_job(world):
+    w = world()
+    job, machine, entry = running(w)
+    limit = w.service.settings.limits["offline_minutes"] * 60
+    first = entry["until"]
+    w.clock.pass_(limit // 2 + 1)
+    machine.lose = ["health"]
+    with pytest.raises(Lost) as gone:
+        machine.health()
+    assert gone.value.answer[1]["attempts"][0]["worker_record"]["body"]["until"] > first
+    assert entry["until"] == first, "the machine still has the old copy"
+    w.clock.pass_(60)
+    assert "worker_record" in told(machine, job) and entry["until"] > first
+    assert "worker_record" not in told(machine, job), "now it has a fresh one"
+    w.clock.pass_(limit // 2 - 120)
+    assert w.clock.now() > first or entry["until"] > w.clock.now()
+    assert told(machine, job)["do"] == "go on"
+
+
+def test_a_machine_without_any_copy_gets_one(world):
+    w = world()
+    job, machine, entry = running(w)
+    entry["until"] = None
+    assert "worker_record" in told(machine, job)
+
+
+def test_every_answer_can_bring_a_new_copy(world):
+    """Between two health reports, the service goes by what it has sent."""
+    w = world()
+    job, machine, entry = running(w)
+    first = entry["until"]
+    w.clock.pass_(w.service.settings.limits["offline_minutes"] * 30 + 1)
+    machine.next()
+    assert entry["until"] > first and job
 
 
 @scenario("A machine still works on a closed attempt")

@@ -168,6 +168,10 @@ class Clock(Part):
     def now(self):
         return self.ask("now")["now"]
 
+    def exact(self):
+        """This stand-in knows whole seconds only."""
+        return self.now()[:-1] + ".000Z"
+
 
 __all__ = [
     "Approval", "Clock", "Domain", "Enrollment", "Evidence", "Factory",

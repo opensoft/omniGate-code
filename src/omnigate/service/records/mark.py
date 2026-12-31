@@ -2,6 +2,9 @@
 
 Three files: the recovery number with the test run, the mark with the number of the last
 change, and the signing key. A database that is older than the mark was restored.
+
+Beside them stands one file for each machine with its newest journal mark. A machine that no
+longer knows this journal mark was set back.
 """
 
 import json
@@ -75,3 +78,39 @@ class Mark:
         """The signing key of this test run. None when it is missing or damaged."""
         raw = read(self.folder / "signing.key")
         return Ed25519PrivateKey.from_private_bytes(raw) if raw and len(raw) == 32 else None
+
+
+LOST = "lost"   # stands in place of a journal mark that the service never had
+
+
+class Journals:
+    """The newest journal mark of each machine: a digest, or the word `lost`. None when there is none."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder) / "journals"
+        self.lock = Lock()
+        self.newest = {
+            file.stem: json.loads(file.read_bytes())["journal"] for file in self.folder.glob("*.json")
+        } if self.folder.is_dir() else {}
+
+    def make(self):
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+
+    def missing(self, called):
+        """What is missing here although the database shows calls. None when nothing is."""
+        if not self.folder.is_dir():
+            return "the journal marks of the machines are missing"
+        gone = [name for name in called if name not in self.newest]
+        return f"the journal mark of {gone[0]} is missing" if gone else None
+
+    def of(self, machine):
+        return self.newest.get(machine)
+
+    def keep(self, machine, known, newest):
+        """Store the newest one, but only for a machine that names what is here. Returns what was here."""
+        with self.lock:
+            here = self.newest.get(machine)
+            if here == known and here != newest:
+                write(self.folder / f"{machine}.json", json.dumps({"journal": newest}).encode())
+                self.newest[machine] = newest
+            return here

@@ -1,4 +1,6 @@
-"""The service starts for a standalone test only, or it says which setting is wrong."""
+"""The service starts for a test only, or it says which setting is wrong."""
+
+import shutil
 
 import psycopg
 import pytest
@@ -15,23 +17,56 @@ def refused(w, match, **changes):
 
 
 @scenario("The settings ask for real work")
-@pytest.mark.parametrize("mode", ["real-work", "combination-test", "", None])
+@pytest.mark.parametrize("mode", ["real-work", "", None, ["standalone-test"]])
 def test_every_other_mode_is_refused(world, mode):
     w = world(start=False)
-    assert refused(w, "starts only as 'standalone-test'", mode=mode) == "mode"
+    assert refused(w, "starts only as 'standalone-test' or 'combination-test'", mode=mode) == "mode"
 
 
 def test_the_mode_stands_in_every_permit_and_record(world):
-    w = world()
-    w.job()
-    assert w.rows("SELECT body->>'mode' AS mode FROM permits") == [{"mode": "standalone-test"}]
-    assert {r["mode"] for r in w.rows("SELECT mode FROM events")} == {"standalone-test"}
+    names_its_mode(world(), "standalone-test")
 
 
-@scenario("A test names a real service")
+@scenario("A combination test starts")
+def test_a_combination_test_starts_and_runs_a_job(combination):
+    names_its_mode(combination(), "combination-test")
+
+
+def names_its_mode(w, mode):
+    """One whole job. Every permit, record and signed copy of it names the mode."""
+    job = w.job()
+    machine = w.holder(job)
+    entry = machine.go()
+    w.work()
+    assert w.status(job)["state"] == "verified" and w.observer.starts[job] == 1
+    assert {row["mode"] for row in w.rows("SELECT body->>'mode' AS mode FROM permits")} == {mode}
+    assert entry["input"]["worker_record"]["body"]["mode"] == mode
+    assert w.ask("caller", "capabilities")[1]["mode"] == mode
+    with w.service.store.read() as rows:
+        tables = [r["table_name"] for r in rows.all(
+            "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'mode'")]
+        found = {t: {r["mode"] for r in rows.all(f"SELECT DISTINCT mode FROM {t}")} for t in tables}
+    assert len(found) > 10 and set().union(*found.values()) == {mode}, found
+
+
+def test_a_combination_test_takes_no_other_clock(combination):
+    w = combination(start=False)
+    clock = {"url": w.parts.url("clock"), "name": w.parts.clock.name}
+    assert refused(w, "real clock", parts=w.settings["parts"] | {"clock": clock}) == "parts.clock"
+
+
+@pytest.mark.parametrize("first, then", [("world", "combination-test"), ("combination", "standalone-test")])
+def test_the_records_of_one_mode_are_not_used_in_the_other(request, first, then):
+    w = request.getfixturevalue(first)()
+    w.service.close()
+    assert refused(w, "were made in the mode", mode=then) == "mode"
+
+
+@scenario("A test names a real service", "A combination test names a real service")
+@pytest.mark.parametrize("kind", ["world", "combination"])
 @pytest.mark.parametrize("role", ["approval", "factory", "enrollment", "evidence", "domain", "rings"])
-def test_a_part_without_an_identity_of_this_run_stops_the_start(world, role):
-    w = world(start=False)
+def test_a_part_without_an_identity_of_this_run_stops_the_start(request, role, kind):
+    w = request.getfixturevalue(kind)(start=False)
     w.parts.all[role].always("identity", "stranger")
     assert refused(w, "another test run|did not issue") == f"parts.{role}"
 
@@ -137,6 +172,36 @@ def test_a_second_service_on_one_database_is_refused(world):
 def test_a_wider_limit_is_refused(world, name, value):
     w = world(start=False)
     assert refused(w, "at most", limits={name: value}) == f"limits.{name}"
+
+
+@scenario("The offline limit is too short")
+@pytest.mark.parametrize("minutes", [4, 1])
+def test_an_offline_limit_that_ends_healthy_jobs_is_refused(world, minutes):
+    w = world(start=False)
+    assert refused(w, "at least 5", limits={"offline_minutes": minutes}) == "limits.offline_minutes"
+    assert w.start(limits={"offline_minutes": 5})
+
+
+@scenario("The journal marks are gone")
+@pytest.mark.parametrize("what, named", [("one", "the journal mark of m1"), ("all", "the journal marks of the machines")])
+def test_a_missing_journal_mark_stops_the_start(world, what, named):
+    w = world()
+    w.service.close()
+    folder = w.folder / "state" / "journals"
+    if what == "one":
+        (folder / "m1.json").unlink()
+    else:
+        shutil.rmtree(folder)
+    assert refused(w, named) == "state"
+    assert not folder.exists() or not (folder / "m1.json").exists(), "nothing is put in its place"
+
+
+def test_a_machine_that_never_called_needs_no_journal_mark(world):
+    w = world(start=False)
+    w.start()
+    w.machines["m2"].health()
+    w.restart()
+    assert w.machines["m1"].health()["class"] == "accepted"
 
 
 @pytest.mark.parametrize("change, setting", [

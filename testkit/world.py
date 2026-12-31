@@ -3,10 +3,11 @@
 import secrets
 import shutil
 import tempfile
+import time
 from copy import deepcopy
 from pathlib import Path
 
-from omnigate.service import canonical
+from omnigate.service import canonical, formats, moments
 from omnigate.service.api import answer
 from omnigate.service.app import Service
 from omnigate.service.ports import pull
@@ -20,7 +21,7 @@ from .parts import Parts
 
 MADE = []       # the folder of each world, so that a run can show that nothing remains
 COUNTS = []     # what each observer saw
-FAR = "2026-03-01T00:00:00Z"
+FAR = "2026-03-01T00:00:00Z"        # for a world with the clock that a test moves
 COMMAND = canonical.digest("turn the input around")
 SETUP = canonical.digest("the publisher's setup")
 
@@ -45,10 +46,14 @@ PLAN = {
 
 
 class World:
+    mode = "standalone-test"
+
     def __init__(self, server, plan=None, start=True, **plans):
         self.server = server
         self.plan = deepcopy(PLAN) | deepcopy(plan or {}) | plans
-        self.clock, self.issuer, self.observer = TestClock(), Issuer(), Observer()
+        self.command_digest = self.plan.get("command", COMMAND)
+        self.clock, self.issuer, self.observer = self.watch(), Issuer(), Observer()
+        self.far = max(FAR, moments.later(self.clock.now(), 0, 30))
         self.parts = Parts(self.issuer, self.clock)
         self.database = server.create()
         shm = Path("/dev/shm")
@@ -60,7 +65,7 @@ class World:
             "stranger": self.issuer.identity("caller", "app-2", kind="client", scope="team-2"),
             "operator": self.issuer.identity("operator", "olga", kind="person"),
         }
-        self.deciders = {}
+        self.deciders, self.identities = {}, {}
         self.machines = {name: self.machine(name, row) for name, row in self.plan["machines"].items()}
         self.fill()
         self.settings = self.make()
@@ -70,7 +75,7 @@ class World:
 
     def close(self):
         if self.service:
-            self.service.close()
+            self.halt()
         self.parts.close()
         self.server.drop(self.database)
         shutil.rmtree(self.folder, ignore_errors=True)
@@ -82,14 +87,35 @@ class World:
     def __exit__(self, *_):
         self.close()
 
+    def watch(self):
+        return TestClock()
+
     # The made-up factory
 
+    def setup(self, name, row):
+        """The set-up file of one machine: everything that it gets before the first call."""
+        self.identities[name] = made = self.issuer.identity("host", name)
+        return {
+            "version": "provisional.omnigate.machine.1", "mode": self.mode, "run": self.issuer.run,
+            "service": {"url": None, "key": None},
+            "machine": {"name": name, "kind": row["kind"], "token": made.token, "key": made.key.private_bytes_raw().hex()},
+            "lease": {"lease": f"lease-{name}-1", "expires": self.far},
+            "copies": [
+                {"worker": w, "version": "1", "copy": c, "profile": self.plan["workers"][w], "binding": 1}
+                for w, c in row["copies"]
+            ],
+            "executor": self.plan["executors"][row["kind"]][0],
+            "limits": {
+                "zone": "Etc/UTC", "safe": [8000, 2**34, 2**36, 8], "policy_limit": [8000, 2**34, 2**36, 8], "quantum": [1, 1, 1, 1],
+            },
+            "commands": [{"command": self.command_digest, "file": "turn-text.json"}],
+        }
+
     def machine(self, name, row):
-        worker_profile = self.plan["workers"]
-        copies = [
-            {"worker": w, "version": "1", "copy": c, "profile": worker_profile[w]} for w, c in row["copies"]
-        ]
-        made = Machine(self, name, row["kind"], copies, self.plan["executors"][row["kind"]][0])
+        made = Machine(
+            self.setup(name, row), lambda operation, body: self.fitting(operation, *self.host(made, operation, body)),
+            self.clock, self.observer, self.work,
+        )
         self.parts.launcher.deliver[name] = made.receive
         return made
 
@@ -97,7 +123,7 @@ class World:
         """The records of each part, all of them fitting. A test then breaks one of them."""
         parts, plan = self.parts, self.plan
         profiles = list(plan["profiles"])
-        parts.rings.until = FAR
+        parts.rings.until = self.far
         for name, ring in plan["rings"].items():
             parts.rings.rings[name] = {
                 "name": name, "data": ring["data"], "instance": ring["tenant"], "label": name, "mode": ring["mode"],
@@ -106,18 +132,18 @@ class World:
         for name, profile in plan["profiles"].items():
             every = [e for rows in plan["executors"].values() for e in rows]
             parts.factory.profiles[name] = {
-                "skills": profile, "commands": [COMMAND], "qualified": True, "expires": FAR, "executors": list(every),
+                "skills": profile, "commands": [self.command_digest], "qualified": True, "expires": self.far, "executors": list(every),
             }
         for worker, profile in plan["workers"].items():
             parts.factory.workers[worker] = {
-                "profile": profile, "version": "1", "commands": [COMMAND], "approved": True, "expires": FAR,
+                "profile": profile, "version": "1", "commands": [self.command_digest], "approved": True, "expires": self.far,
             }
         for name, row in plan["machines"].items():
             machine, rings = self.machines[name], row["rings"]
             slots = row["slots"]
-            parts.enrollment.keys[name] = bytes.fromhex(machine.identity.who["key"])
+            parts.enrollment.keys[name] = bytes.fromhex(self.identities[name].who["key"])
             parts.enrollment.leases[name] = {
-                "lease": f"lease-{name}-1", "machine": name, "current": True, "profile": "successor", "rings": rings, "expires": FAR,
+                "lease": f"lease-{name}-1", "machine": name, "current": True, "profile": "successor", "rings": rings, "expires": self.far,
             }
             for copy in machine.copies:
                 parts.enrollment.bindings[copy["worker"], copy["copy"]] = {"machine": name, "revision": 1, "current": True}
@@ -127,7 +153,7 @@ class World:
                     "level": 1, "passed": True, "tested": self.clock.now(), "setup": SETUP,
                     "networks": ["none", "approved"], "executors": list(plan["executors"][row["kind"]]),
                 },
-                "qualified": {ring: {p: {"revision": 1, "expires": FAR} for p in profiles} for ring in rings},
+                "qualified": {ring: {p: {"revision": 1, "expires": self.far} for p in profiles} for ring in rings},
                 "runtime": 1, "state": "ready", "update_waits_since": None,
             }
             window = [0, 1440]
@@ -136,10 +162,10 @@ class World:
                 "route": "personal", "tier": "managed", "revision": 1, "work": True,
                 "consent": {
                     "config": "test", "owner": row.get("owner", "owner"), "purpose": "install", "release": "v1", "reporting": "usage",
-                    "start": self.clock.now(), "expires": FAR,
+                    "start": self.clock.now(), "expires": self.far,
                 },
                 "memberships": {
-                    ring: {"affiliated": True, "expires": FAR, "generation": 1, "person": row.get("owner", "owner"), "status": "active", "terms": 1}
+                    ring: {"affiliated": True, "expires": self.far, "generation": 1, "person": row.get("owner", "owner"), "status": "active", "terms": 1}
                     for ring in rings
                 },
                 "controls": {},
@@ -159,7 +185,7 @@ class World:
         if self.plan.get("push"):
             launcher = self.parts.launcher.record | {"url": self.parts.url("launcher")}
         return {
-            "version": "provisional.omnigate.settings.1", "mode": "standalone-test", "run": self.issuer.run,
+            "version": "provisional.omnigate.settings.1", "mode": self.mode, "run": self.issuer.run,
             "issuer": self.issuer.public, "state": str(self.folder / "state"), "database": self.server.dsn(self.database),
             "listen": {"host": "127.0.0.1", "port": 0}, "parts": parts,
             "launchers": {kind: launcher for kind in self.plan["executors"]}, "executors": self.plan["executors"],
@@ -174,13 +200,33 @@ class World:
 
     def start(self, **changes):
         self.service = Service(load(self.settings | changes), clock=self.clock)
+        self.tell_key(self.service.public.hex())
         return self.service
 
+    def tell_key(self, public):
+        """The service gives out its public key when it starts."""
+        for machine in self.machines.values():
+            machine.setup["service"]["key"] = public
+
+    def halt(self):
+        """Stop it without any goodbye."""
+        self.service.close()
+
     def restart(self, **changes):
-        """Stop it without any goodbye, and start it again from its records alone."""
+        """Stop it, and start it again from its records alone."""
         if self.service:
-            self.service.close()
+            self.halt()
         return self.start(**changes)
+
+    def until(self, check, seconds=20):
+        """Wait for something that a service does by itself."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            found = check()
+            if found:
+                return found
+            time.sleep(0.03)
+        raise TimeoutError("this did not happen in time")
 
     def work(self, passes=1):
         for _ in range(passes):
@@ -198,7 +244,14 @@ class World:
         return answer(self.service, way, operation, token, canonical.write(body or {}))
 
     def host(self, machine, operation, body):
-        return answer(self.service, "host", operation, machine.identity.token, canonical.write(body))
+        return answer(self.service, "host", operation, machine.token, canonical.write(body))
+
+    def fitting(self, operation, status, said):
+        """Every answer to a machine has the published format, in every test."""
+        if operation in formats.schema("host-answers").schema["properties"]:
+            wrong = formats.problem("host-answers", {operation: said})
+            assert wrong is None, f"the answer to {operation} does not have its format: {wrong}: {said}"
+        return status, said
 
     def operator(self, operation, **body):
         return self.ask("operator", operation, body)
@@ -224,7 +277,7 @@ class World:
             "inputs": {"text": text},
             "record": {
                 "version": "provisional.omnigate.job-record.1", "ring": ring, "class": "standard", "skill": self.plan["skill"],
-                "command": COMMAND, "order": {"command": COMMAND, "actions": ["read-input"], "addresses": [], "scope": "text"},
+                "command": self.command_digest, "order": {"command": self.command_digest, "actions": ["read-input"], "addresses": [], "scope": "text"},
                 "inputs": {"text": canonical.digest(text)}, "evidence": ["log"], "source": row["source"], "work": "compute",
                 "tenant": row["tenant"],
                 "facts": {"rights": "user", "code": "own", "data": "released", "network": "none", "credentials": "none"}
@@ -241,7 +294,7 @@ class World:
         self.parts.approval.jobs[job] = {
             "approval": "approval-" + secrets.token_hex(4), "current": True, "digest": covered,
             "by": [{"name": n, "kind": k} for n, k in by], "requester": {"name": requester[0], "kind": requester[1]},
-            "deputies": [{"name": n, "for": f} for n, f in deputies], "expires": FAR,
+            "deputies": [{"name": n, "for": f} for n, f in deputies], "expires": self.far,
         } | changes
         return self.parts.approval.jobs[job]
 
@@ -258,9 +311,6 @@ class World:
         assert status == 200, said
         self.work()
         return made["envelope"]["job_id"]
-
-    def source(self, job):
-        return self.requests[job]["record"]["source"]
 
     def status(self, job, who=None):
         return self.ask("caller", "status", {"job": job}, who and self.people[who])[1]
@@ -296,7 +346,16 @@ class World:
 
     def restore(self, saved, start=True):
         """Put an earlier copy of the database in place, with the service stopped."""
-        self.service.close()
+        self.halt()
         self.server.restore(self.database, saved)
         if start:
             self.start()
+
+
+class Combination(World):
+    """The same world for a combination test: with the real clock, because a real machine has it."""
+
+    mode = "combination-test"
+
+    def watch(self):
+        return moments.System()

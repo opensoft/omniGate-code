@@ -8,15 +8,25 @@ from functools import lru_cache
 from importlib.resources import files
 
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 from .. import canonical
 
 
+def load(name):
+    return canonical.read(files(__package__).joinpath(name + ".json").read_bytes())
+
+
+def named(uri):
+    """One format may name another one, such as the permit inside an answer."""
+    return Resource.from_contents(load(uri.rpartition(":")[2]))
+
+
 @lru_cache(maxsize=None)
 def schema(name):
-    found = canonical.read(files(__package__).joinpath(name + ".json").read_bytes())
+    found = load(name)
     Draft202012Validator.check_schema(found)
-    return Draft202012Validator(found)
+    return Draft202012Validator(found, registry=Registry(retrieve=named))
 
 
 def problem(name, item):

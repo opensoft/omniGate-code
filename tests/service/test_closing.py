@@ -195,8 +195,9 @@ def test_a_proof_for_another_number_or_machine_frees_nothing(world):
 def test_a_machine_that_reported_a_start_cannot_say_it_never_started(world):
     w = world()
     job, machine, entry = running(w)
-    assert machine.report_end(entry, machine.never())["proof"] is False
-    assert attempt(w, job)["state"] == "open" and freed(w, job) == 0
+    said = machine.report_end(entry, machine.never())
+    assert (said["proof"], said["later"]) == (False, False)
+    assert attempt(w, job)["state"] == "held" and freed(w, job) == 0
 
 
 # Alerts

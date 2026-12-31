@@ -1,0 +1,79 @@
+[
+ {
+  "what": "names in the order of their code points",
+  "value": {
+   "b": 1,
+   "a": 2,
+   "Z": 3,
+   "\u00e4": 4,
+   "": 5,
+   "a1": 6,
+   "a\"b": 7
+  },
+  "bytes": "{\"\":5,\"Z\":3,\"a\":2,\"a\\\"b\":7,\"a1\":6,\"b\":1,\"\u00e4\":4}",
+  "digest": "sha256:3ab76deabcbf8d085638d1caf522c5f47176ab440760db16797f115116892c79"
+ },
+ {
+  "what": "names beyond the first 65,536 characters",
+  "value": {
+   "\ud83d\ude00": 1,
+   "\ufb01": 2,
+   "\ue000": 3,
+   "z": 4
+  },
+  "bytes": "{\"z\":4,\"\ue000\":3,\"\ufb01\":2,\"\ud83d\ude00\":1}",
+  "digest": "sha256:c1cdbb6b966cbbeb99f274d57622d893908437bba879d588f720b1d61ae8b7ff"
+ },
+ {
+  "what": "characters that are escaped, and those that are not",
+  "value": "\"\\/\b\f\n\r\t\u0001\u001f\u007f\u0080\u2028\u2029\u00e9\ud83d\ude00",
+  "bytes": "\"\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\\u001f\u007f\u0080\u2028\u2029\u00e9\ud83d\ude00\"",
+  "digest": "sha256:4c24cd1bf351ae928aa01bc883823706de3729c8b1dd6cd58fbcd183466618bd"
+ },
+ {
+  "what": "one character that is written in two ways",
+  "value": [
+   "\u00e9",
+   "e\u0301"
+  ],
+  "bytes": "[\"\u00e9\",\"e\u0301\"]",
+  "digest": "sha256:4f9aefe2a56dde33aa0522021cb5e8692f35b700043dbee664b3611e2b92f724"
+ },
+ {
+  "what": "numbers and words",
+  "value": [
+   0,
+   -1,
+   9007199254740991,
+   true,
+   false,
+   null,
+   "",
+   [],
+   {}
+  ],
+  "bytes": "[0,-1,9007199254740991,true,false,null,\"\",[],{}]",
+  "digest": "sha256:454cd9f1b2451b5aa174a2aa85dd039aa2bbd44660ac6689bf6f4576a46eefb3"
+ },
+ {
+  "what": "one inside the other",
+  "value": {
+   "list": [
+    {
+     "y": [],
+     "x": {}
+    },
+    "x"
+   ],
+   "deep": {
+    "b": {
+     "b": 1,
+     "a": 2
+    },
+    "a": []
+   }
+  },
+  "bytes": "{\"deep\":{\"a\":[],\"b\":{\"a\":2,\"b\":1}},\"list\":[{\"x\":{},\"y\":[]},\"x\"]}",
+  "digest": "sha256:31aa7f7f07964261c686229188a8f5e1b0176c7241954041ccecfaa8644aaae6"
+ }
+]

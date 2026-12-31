@@ -1,0 +1,528 @@
+[
+ {
+  "operation": "health",
+  "path": "/host/health",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "report": {
+     "at": "2026-01-05T10:00:05Z",
+     "online": true,
+     "idle": true,
+     "battery": false,
+     "zone": "Etc/UTC",
+     "enforced": true,
+     "safe": [
+      2000,
+      2147483648,
+      8589934592,
+      1
+     ],
+     "policy_limit": [
+      2000,
+      2147483648,
+      8589934592,
+      1
+     ],
+     "quantum": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "copies": [
+      {
+       "worker": "writer",
+       "version": "1",
+       "copy": 1,
+       "profile": "text-worker"
+      }
+     ]
+    },
+    "attempts": [
+     {
+      "job": "job-example",
+      "number": 1,
+      "running": false,
+      "until": "2026-01-05T11:00:00Z"
+     }
+    ],
+    "start": {
+     "job": "job-example",
+     "number": 1
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"attempts\":[{\"job\":\"job-example\",\"number\":1,\"running\":false,\"until\":\"2026-01-05T11:00:00Z\"}],\"report\":{\"at\":\"2026-01-05T10:00:05Z\",\"battery\":false,\"copies\":[{\"copy\":1,\"profile\":\"text-worker\",\"version\":\"1\",\"worker\":\"writer\"}],\"enforced\":true,\"idle\":true,\"online\":true,\"policy_limit\":[2000,2147483648,8589934592,1],\"quantum\":[1,1,1,1],\"safe\":[2000,2147483648,8589934592,1],\"zone\":\"Etc/UTC\"},\"start\":{\"job\":\"job-example\",\"number\":1}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:d41eca6ba540e8e7bff01cf3d85ba82a70067d45c744ce1b830390e236ac8d24"
+ },
+ {
+  "operation": "health",
+  "path": "/host/health",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "report": {
+     "at": "2026-01-05T10:00:05Z",
+     "online": true,
+     "idle": true,
+     "battery": false,
+     "zone": "Etc/UTC",
+     "enforced": true,
+     "safe": [
+      2000,
+      2147483648,
+      8589934592,
+      1
+     ],
+     "policy_limit": [
+      2000,
+      2147483648,
+      8589934592,
+      1
+     ],
+     "quantum": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "copies": [
+      {
+       "worker": "writer",
+       "version": "1",
+       "copy": 1,
+       "profile": "text-worker"
+      }
+     ],
+     "not_fit": "Linux does not answer"
+    },
+    "attempts": []
+   }
+  },
+  "bytes": "{\"call\":{\"attempts\":[],\"report\":{\"at\":\"2026-01-05T10:00:05Z\",\"battery\":false,\"copies\":[{\"copy\":1,\"profile\":\"text-worker\",\"version\":\"1\",\"worker\":\"writer\"}],\"enforced\":true,\"idle\":true,\"not_fit\":\"Linux does not answer\",\"online\":true,\"policy_limit\":[2000,2147483648,8589934592,1],\"quantum\":[1,1,1,1],\"safe\":[2000,2147483648,8589934592,1],\"zone\":\"Etc/UTC\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:2b44bdd2d3a9726474983001577c15a6effad526df8dddac1be1b2cfcb97da7e"
+ },
+ {
+  "operation": "next",
+  "path": "/host/next",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {}
+  },
+  "bytes": "{\"call\":{},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:ced150a8ea2add1e385229c857a7cc7fda40b50d2f8f1e4ee8654d6aab9a9800"
+ },
+ {
+  "operation": "permit",
+  "path": "/host/permit",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "job": "job-example",
+    "number": 1
+   }
+  },
+  "bytes": "{\"call\":{\"job\":\"job-example\",\"number\":1},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:fd4d402a99c603f9c76e976c6d8fc885274a0f2a42c1fcb51a9f6993a90eeced"
+ },
+ {
+  "operation": "redeem",
+  "path": "/host/redeem",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "permit": {
+     "body": {
+      "version": "provisional.omnigate.permit.1",
+      "permit": "p-0123456789abcdef0123456789abcdef",
+      "mode": "combination-test",
+      "run": "run-example",
+      "recovery": 1,
+      "job": "job-example",
+      "attempt": 1,
+      "machine": "m1",
+      "lease": {
+       "id": "lease-m1-1",
+       "profile": "successor"
+      },
+      "skill": "turn-text",
+      "profile": "text-worker",
+      "policy": "policy-1",
+      "ring": "alpha",
+      "class": "standard",
+      "level": 1,
+      "launcher": {
+       "name": "host-pull",
+       "version": "1",
+       "digest": "sha256:9dac2e536bd2ffcb2c0b2452076ec0dda7312092d8d2ab6f5846a046f4c25f27"
+      },
+      "inputs": {
+       "text": "sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80"
+      },
+      "job_digest": "sha256:e8b7326d131cea7be58bada56e1bec97b515bcfa3900e1625169d0018cb0c5c5",
+      "order": "sha256:f4b7fbd76df46e376cb630f4b6088882c1870b6f42557ab9f61074377176f007",
+      "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+      "issued": "2026-01-05T10:00:00Z",
+      "expires": "2026-01-05T10:10:00Z",
+      "start_by": "2026-01-05T10:15:00Z",
+      "run_by": "2026-01-05T11:15:00Z",
+      "offline_minutes": 60,
+      "added_later": [
+       "worker",
+       "worker_version",
+       "worker_copy",
+       "executor",
+       "binding_revision",
+       "sign_out"
+      ],
+      "not_used": [
+       "agent",
+       "model",
+       "provider",
+       "key",
+       "credential",
+       "spending_limit",
+       "sandbox",
+       "sandbox_recipe",
+       "clearing_request",
+       "temporary_host_record",
+       "runtime_capability_grant",
+       "persona",
+       "behavioral_evidence",
+       "procedure_releases",
+       "context_decisions"
+      ]
+     },
+     "signature": "5gc7qJ8HrmGIPeCoyYR-pknynbstRMmQW81_I4HpGkHg_TR_XEgBtuJh2V0aQNBLwcxd4D_MbSU9YwD9AsKBDw"
+    },
+    "proof": {
+     "host": "m1",
+     "lease": "lease-m1-1",
+     "permit": "p-0123456789abcdef0123456789abcdef",
+     "nonce": "n-0123456789abcdef",
+     "at": "2026-01-05T10:00:05Z",
+     "signature": "oTzFQ5eXW7q_OuUg5FPVp-fIU_pG049kJTyezc6ibP6j07UGg_ZWASuOP5SlyDMSlTCIPkUWZ0NdR52_qJFQDQ"
+    },
+    "nonce": "n-0123456789abcdef",
+    "choice": {
+     "worker": "writer",
+     "version": "1",
+     "copy": 1,
+     "binding": 1,
+     "executor": {
+      "name": "open-bot",
+      "version": "1",
+      "digest": "sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683"
+     }
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"choice\":{\"binding\":1,\"copy\":1,\"executor\":{\"digest\":\"sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683\",\"name\":\"open-bot\",\"version\":\"1\"},\"version\":\"1\",\"worker\":\"writer\"},\"nonce\":\"n-0123456789abcdef\",\"permit\":{\"body\":{\"added_later\":[\"worker\",\"worker_version\",\"worker_copy\",\"executor\",\"binding_revision\",\"sign_out\"],\"attempt\":1,\"class\":\"standard\",\"command\":\"sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c\",\"expires\":\"2026-01-05T10:10:00Z\",\"inputs\":{\"text\":\"sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80\"},\"issued\":\"2026-01-05T10:00:00Z\",\"job\":\"job-example\",\"job_digest\":\"sha256:e8b7326d131cea7be58bada56e1bec97b515bcfa3900e1625169d0018cb0c5c5\",\"launcher\":{\"digest\":\"sha256:9dac2e536bd2ffcb2c0b2452076ec0dda7312092d8d2ab6f5846a046f4c25f27\",\"name\":\"host-pull\",\"version\":\"1\"},\"lease\":{\"id\":\"lease-m1-1\",\"profile\":\"successor\"},\"level\":1,\"machine\":\"m1\",\"mode\":\"combination-test\",\"not_used\":[\"agent\",\"model\",\"provider\",\"key\",\"credential\",\"spending_limit\",\"sandbox\",\"sandbox_recipe\",\"clearing_request\",\"temporary_host_record\",\"runtime_capability_grant\",\"persona\",\"behavioral_evidence\",\"procedure_releases\",\"context_decisions\"],\"offline_minutes\":60,\"order\":\"sha256:f4b7fbd76df46e376cb630f4b6088882c1870b6f42557ab9f61074377176f007\",\"permit\":\"p-0123456789abcdef0123456789abcdef\",\"policy\":\"policy-1\",\"profile\":\"text-worker\",\"recovery\":1,\"ring\":\"alpha\",\"run\":\"run-example\",\"run_by\":\"2026-01-05T11:15:00Z\",\"skill\":\"turn-text\",\"start_by\":\"2026-01-05T10:15:00Z\",\"version\":\"provisional.omnigate.permit.1\"},\"signature\":\"5gc7qJ8HrmGIPeCoyYR-pknynbstRMmQW81_I4HpGkHg_TR_XEgBtuJh2V0aQNBLwcxd4D_MbSU9YwD9AsKBDw\"},\"proof\":{\"at\":\"2026-01-05T10:00:05Z\",\"host\":\"m1\",\"lease\":\"lease-m1-1\",\"nonce\":\"n-0123456789abcdef\",\"permit\":\"p-0123456789abcdef0123456789abcdef\",\"signature\":\"oTzFQ5eXW7q_OuUg5FPVp-fIU_pG049kJTyezc6ibP6j07UGg_ZWASuOP5SlyDMSlTCIPkUWZ0NdR52_qJFQDQ\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:45de3aef370675d133ef0a5607e88a067318ed257f7fea7e82357d02417a50f5"
+ },
+ {
+  "operation": "return",
+  "path": "/host/return",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "permit": {
+     "body": {
+      "version": "provisional.omnigate.permit.1",
+      "permit": "p-0123456789abcdef0123456789abcdef",
+      "mode": "combination-test",
+      "run": "run-example",
+      "recovery": 1,
+      "job": "job-example",
+      "attempt": 1,
+      "machine": "m1",
+      "lease": {
+       "id": "lease-m1-1",
+       "profile": "successor"
+      },
+      "skill": "turn-text",
+      "profile": "text-worker",
+      "policy": "policy-1",
+      "ring": "alpha",
+      "class": "standard",
+      "level": 1,
+      "launcher": {
+       "name": "host-pull",
+       "version": "1",
+       "digest": "sha256:9dac2e536bd2ffcb2c0b2452076ec0dda7312092d8d2ab6f5846a046f4c25f27"
+      },
+      "inputs": {
+       "text": "sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80"
+      },
+      "job_digest": "sha256:e8b7326d131cea7be58bada56e1bec97b515bcfa3900e1625169d0018cb0c5c5",
+      "order": "sha256:f4b7fbd76df46e376cb630f4b6088882c1870b6f42557ab9f61074377176f007",
+      "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+      "issued": "2026-01-05T10:00:00Z",
+      "expires": "2026-01-05T10:10:00Z",
+      "start_by": "2026-01-05T10:15:00Z",
+      "run_by": "2026-01-05T11:15:00Z",
+      "offline_minutes": 60,
+      "added_later": [
+       "worker",
+       "worker_version",
+       "worker_copy",
+       "executor",
+       "binding_revision",
+       "sign_out"
+      ],
+      "not_used": [
+       "agent",
+       "model",
+       "provider",
+       "key",
+       "credential",
+       "spending_limit",
+       "sandbox",
+       "sandbox_recipe",
+       "clearing_request",
+       "temporary_host_record",
+       "runtime_capability_grant",
+       "persona",
+       "behavioral_evidence",
+       "procedure_releases",
+       "context_decisions"
+      ]
+     },
+     "signature": "5gc7qJ8HrmGIPeCoyYR-pknynbstRMmQW81_I4HpGkHg_TR_XEgBtuJh2V0aQNBLwcxd4D_MbSU9YwD9AsKBDw"
+    },
+    "why": "no worker copy fits",
+    "proof": {
+     "what": "never started",
+     "journal_closed": true,
+     "nothing_remains": true,
+     "input_received": false
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"permit\":{\"body\":{\"added_later\":[\"worker\",\"worker_version\",\"worker_copy\",\"executor\",\"binding_revision\",\"sign_out\"],\"attempt\":1,\"class\":\"standard\",\"command\":\"sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c\",\"expires\":\"2026-01-05T10:10:00Z\",\"inputs\":{\"text\":\"sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80\"},\"issued\":\"2026-01-05T10:00:00Z\",\"job\":\"job-example\",\"job_digest\":\"sha256:e8b7326d131cea7be58bada56e1bec97b515bcfa3900e1625169d0018cb0c5c5\",\"launcher\":{\"digest\":\"sha256:9dac2e536bd2ffcb2c0b2452076ec0dda7312092d8d2ab6f5846a046f4c25f27\",\"name\":\"host-pull\",\"version\":\"1\"},\"lease\":{\"id\":\"lease-m1-1\",\"profile\":\"successor\"},\"level\":1,\"machine\":\"m1\",\"mode\":\"combination-test\",\"not_used\":[\"agent\",\"model\",\"provider\",\"key\",\"credential\",\"spending_limit\",\"sandbox\",\"sandbox_recipe\",\"clearing_request\",\"temporary_host_record\",\"runtime_capability_grant\",\"persona\",\"behavioral_evidence\",\"procedure_releases\",\"context_decisions\"],\"offline_minutes\":60,\"order\":\"sha256:f4b7fbd76df46e376cb630f4b6088882c1870b6f42557ab9f61074377176f007\",\"permit\":\"p-0123456789abcdef0123456789abcdef\",\"policy\":\"policy-1\",\"profile\":\"text-worker\",\"recovery\":1,\"ring\":\"alpha\",\"run\":\"run-example\",\"run_by\":\"2026-01-05T11:15:00Z\",\"skill\":\"turn-text\",\"start_by\":\"2026-01-05T10:15:00Z\",\"version\":\"provisional.omnigate.permit.1\"},\"signature\":\"5gc7qJ8HrmGIPeCoyYR-pknynbstRMmQW81_I4HpGkHg_TR_XEgBtuJh2V0aQNBLwcxd4D_MbSU9YwD9AsKBDw\"},\"proof\":{\"input_received\":false,\"journal_closed\":true,\"nothing_remains\":true,\"what\":\"never started\"},\"why\":\"no worker copy fits\"},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:97c7344f952cae723cbef41ceaa5bf93f00a876fe36c3235e990f837c773bc7e"
+ },
+ {
+  "operation": "started",
+  "path": "/host/started",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "job": "job-example",
+    "number": 1
+   }
+  },
+  "bytes": "{\"call\":{\"job\":\"job-example\",\"number\":1},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:fd4d402a99c603f9c76e976c6d8fc885274a0f2a42c1fcb51a9f6993a90eeced"
+ },
+ {
+  "operation": "result",
+  "path": "/host/result",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "attempt": {
+     "job": "job-example",
+     "number": 1
+    },
+    "choice": {
+     "worker": "writer",
+     "version": "1",
+     "copy": 1,
+     "binding": 1,
+     "executor": {
+      "name": "open-bot",
+      "version": "1",
+      "digest": "sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683"
+     }
+    },
+    "source": "source-alpha",
+    "ring": "alpha",
+    "profile": "text-worker",
+    "actions": [
+     "read-input",
+     "Text \ud83d\udc4d umdrehen"
+    ],
+    "addresses": [],
+    "scope": "text",
+    "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+    "inputs": {
+     "text": "sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80"
+    },
+    "exit": 0,
+    "evidence": {
+     "log": "sha256:847de4ce6cc4ba944a2917e054392eeecfc9032a38503f6e2733e7f44e579ee2"
+    },
+    "used": {
+     "seconds": 3,
+     "cpu_ms": 900
+    },
+    "output": {
+     "digest": "sha256:9f5f51459471b513fe6ae1fc0c08d5648af0e7b1f0edd751bd3a43911c47441d",
+     "content": "dne\u2028\u007f \\ \"detouq\" \u0001\nbat a htiw\tenil dnoces\n\r\u0301e \ud83d\ude80\u200d\ud83d\udc69 e\u00df\u00fcrG"
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"actions\":[\"read-input\",\"Text \ud83d\udc4d umdrehen\"],\"addresses\":[],\"attempt\":{\"job\":\"job-example\",\"number\":1},\"choice\":{\"binding\":1,\"copy\":1,\"executor\":{\"digest\":\"sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683\",\"name\":\"open-bot\",\"version\":\"1\"},\"version\":\"1\",\"worker\":\"writer\"},\"command\":\"sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c\",\"evidence\":{\"log\":\"sha256:847de4ce6cc4ba944a2917e054392eeecfc9032a38503f6e2733e7f44e579ee2\"},\"exit\":0,\"inputs\":{\"text\":\"sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80\"},\"output\":{\"content\":\"dne\u2028\u007f \\\\ \\\"detouq\\\" \\u0001\\nbat a htiw\\tenil dnoces\\n\\r\u0301e \ud83d\ude80\u200d\ud83d\udc69 e\u00df\u00fcrG\",\"digest\":\"sha256:9f5f51459471b513fe6ae1fc0c08d5648af0e7b1f0edd751bd3a43911c47441d\"},\"profile\":\"text-worker\",\"ring\":\"alpha\",\"scope\":\"text\",\"source\":\"source-alpha\",\"used\":{\"cpu_ms\":900,\"seconds\":3}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:3c4204d9b110bab6f4bff10aaf56386f8930fc5de0e34631dbd84b968c1acbd9"
+ },
+ {
+  "operation": "result",
+  "path": "/host/result",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "attempt": {
+     "job": "job-example",
+     "number": 1
+    },
+    "choice": {
+     "worker": "writer",
+     "version": "1",
+     "copy": 1,
+     "binding": 1,
+     "executor": {
+      "name": "open-bot",
+      "version": "1",
+      "digest": "sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683"
+     }
+    },
+    "source": "source-alpha",
+    "ring": "alpha",
+    "profile": "text-worker",
+    "actions": [
+     "read-input",
+     "Text \ud83d\udc4d umdrehen"
+    ],
+    "addresses": [],
+    "scope": "text",
+    "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+    "inputs": {
+     "text": "sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80"
+    },
+    "exit": 1,
+    "evidence": {
+     "log": "sha256:847de4ce6cc4ba944a2917e054392eeecfc9032a38503f6e2733e7f44e579ee2"
+    },
+    "used": {
+     "seconds": 3,
+     "cpu_ms": 900
+    },
+    "failed": "it left a folder in place of its output"
+   }
+  },
+  "bytes": "{\"call\":{\"actions\":[\"read-input\",\"Text \ud83d\udc4d umdrehen\"],\"addresses\":[],\"attempt\":{\"job\":\"job-example\",\"number\":1},\"choice\":{\"binding\":1,\"copy\":1,\"executor\":{\"digest\":\"sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683\",\"name\":\"open-bot\",\"version\":\"1\"},\"version\":\"1\",\"worker\":\"writer\"},\"command\":\"sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c\",\"evidence\":{\"log\":\"sha256:847de4ce6cc4ba944a2917e054392eeecfc9032a38503f6e2733e7f44e579ee2\"},\"exit\":1,\"failed\":\"it left a folder in place of its output\",\"inputs\":{\"text\":\"sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80\"},\"profile\":\"text-worker\",\"ring\":\"alpha\",\"scope\":\"text\",\"source\":\"source-alpha\",\"used\":{\"cpu_ms\":900,\"seconds\":3}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:352acc389732968bdf6d02478763623c112068b74c30790536e647ef5e6d61e5"
+ },
+ {
+  "operation": "ended",
+  "path": "/host/ended",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "attempt": {
+     "job": "job-example",
+     "number": 1
+    },
+    "proof": {
+     "what": "ended",
+     "journal_closed": true,
+     "nothing_remains": true,
+     "input_received": true,
+     "ended_by": "the run deadline",
+     "command": "ran",
+     "used": {
+      "seconds": 3600,
+      "cpu_ms": 900
+     }
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"attempt\":{\"job\":\"job-example\",\"number\":1},\"proof\":{\"command\":\"ran\",\"ended_by\":\"the run deadline\",\"input_received\":true,\"journal_closed\":true,\"nothing_remains\":true,\"used\":{\"cpu_ms\":900,\"seconds\":3600},\"what\":\"ended\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:4ea0866ecaae16364eb552f81623d08f43a1183975fc11e437d0b8ca96476b68"
+ },
+ {
+  "operation": "journal",
+  "path": "/host/journal",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "entries": [
+     {
+      "job": "job-example",
+      "number": 1,
+      "ring": "alpha",
+      "profile": "text-worker",
+      "worker": "writer",
+      "copy": 1,
+      "proof": {
+       "what": "ended",
+       "journal_closed": true,
+       "nothing_remains": true,
+       "input_received": true,
+       "ended_by": "the run deadline",
+       "command": "ran",
+       "used": {
+        "seconds": 3600,
+        "cpu_ms": 900
+       }
+      },
+      "steps": [
+       "choice accepted",
+       "input received",
+       "start allowed",
+       "start reported"
+      ]
+     }
+    ]
+   }
+  },
+  "bytes": "{\"call\":{\"entries\":[{\"copy\":1,\"job\":\"job-example\",\"number\":1,\"profile\":\"text-worker\",\"proof\":{\"command\":\"ran\",\"ended_by\":\"the run deadline\",\"input_received\":true,\"journal_closed\":true,\"nothing_remains\":true,\"used\":{\"cpu_ms\":900,\"seconds\":3600},\"what\":\"ended\"},\"ring\":\"alpha\",\"steps\":[\"choice accepted\",\"input received\",\"start allowed\",\"start reported\"],\"worker\":\"writer\"}]},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:ec4a40ca241c3e12cbf7ba97c663144aa80748548cbd5a8c73343233860c9389"
+ },
+ {
+  "operation": "journal",
+  "path": "/host/journal",
+  "value": {
+   "call": {
+    "lost": true
+   }
+  },
+  "bytes": "{\"call\":{\"lost\":true}}",
+  "digest": "sha256:9586702ff2bb73a98d536604c5a43cf1c7b5e9db26d5c5ae2289f27e85787e11"
+ }
+]

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from omnigate.service import (
-    admission, api, app, authority, callers, choice, closing, contact, formats, identity, isolation, operate,
+    admission, api, app, authority, callers, canonical, choice, closing, contact, formats, identity, isolation, operate,
     placement, ports, recovery, results, rules, settings, settle,
 )
 from omnigate.service.answers import Conflict, Refuse
@@ -42,9 +42,9 @@ def apply(name):
 def _():
     real = choice.usable
 
-    def usable(rows, at, machine, body, nonce, chosen):
+    def usable(rows, at, machine, body, nonce, chosen, starting=False):
         try:
-            return real(rows, at, machine, body, nonce, chosen)
+            return real(rows, at, machine, body, nonce, chosen, starting)
         except Conflict:
             attempt = closing.attempt_of(rows, body["job"], body["attempt"])
             return attempt, closing.redeemed(rows, attempt)
@@ -54,7 +54,7 @@ def _():
 @broken("second-open-attempt", "test_records.py::test_one_open_attempt_for_a_job", "lets one job have two open attempts")
 def _():
     real = store.schema
-    store.schema = lambda: real() + "\nDROP INDEX one_open_attempt;"
+    store.schema = lambda mode: real(mode) + "\nDROP INDEX one_open_attempt;"
 
 
 @broken("any-signature", "test_identity.py::test_a_signature_covers_the_whole_item", "takes every signature for a good one")
@@ -294,3 +294,71 @@ def _():
     def pinned(self):
         yield
     store.Store.pinned = pinned
+
+
+# What a real machine side needs. See the change add-omnimanager.
+
+
+@broken("short-limits", "test_start.py::test_an_offline_limit_that_ends_healthy_jobs_is_refused[4]", "starts with an offline limit that ends healthy jobs")
+def _():
+    settings.LEAST.clear()
+
+
+@broken("any-journal", "test_journals.py::test_a_call_with_another_journal_mark_changes_nothing[next-call1]", "takes over the journal mark of a machine that was set back")
+def _():
+    real = mark.Journals.keep
+    mark.Journals.keep = lambda self, machine, known, newest: (real(self, machine, self.of(machine), newest), known)[1]
+
+
+@broken("late-journal", "test_journals.py::test_a_journal_mark_is_on_the_disk_before_the_call_is_carried_out", "stores a journal mark only in its memory")
+def _():
+    mark.write = lambda path, raw, real=mark.write: None if path.parent.name == "journals" else real(path, raw)
+
+
+@broken("no-last-word", "test_last_word.py::test_something_has_changed[a stop]", "lets every start go ahead")
+def _():
+    real = contact.still
+    contact.still = lambda svc, tx, machine, body, *more: (
+        None, real(svc, tx, machine, body, *more)[1] or closing.attempt_of(tx, body["job"], body["attempt"])
+    )
+
+
+@broken("forgotten-word", "test_last_word.py::test_a_machine_that_denies_an_allowed_start", "forgets that it said to go on with a start")
+def _():
+    real = closing.attempt_of
+
+    def attempt_of(*said):
+        row = real(*said)
+        return row and row | {"allowed": None}
+    closing.attempt_of = attempt_of
+
+
+@broken("sent-is-there", "test_contact.py::test_a_lost_answer_with_a_new_copy_ends_no_healthy_job", "takes a signed copy that it sent for one that arrived")
+def _():
+    real = contact.attend
+    contact.attend = lambda svc, machine, job, number, running, **more: real(svc, machine, job, number, running)
+
+
+@broken("hopeful", "test_reports.py::test_a_proof_before_the_comparison_can_count_later", "says that a proof counts when it does not")
+def _():
+    closing.counted = lambda how: {"proof": True}
+
+
+@broken("other-order", "test_examples.py::test_the_service_itself_makes_the_same_bytes", "writes the names in a message in another order")
+def _():
+    real = canonical.write
+
+    def turned(item):
+        if isinstance(item, dict):
+            return {name: turned(item[name]) for name in sorted(item, reverse=True)}
+        return [turned(value) for value in item] if isinstance(item, list) else item
+    canonical.write = lambda item: canonical.json.dumps(turned(item), separators=(",", ":"), ensure_ascii=False).encode() if item else real(item)
+
+
+@broken("open-wire", "test_relay.py::test_only_the_calls_of_a_machine_go_through", "lets every call through to the service")
+def _():
+    from testkit import relay
+
+    def carry(self, path, proof, raw):
+        return self.forward(path, proof, raw)
+    relay.Relay.carry = carry

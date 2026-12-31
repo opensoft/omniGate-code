@@ -1,4 +1,4 @@
-"""`omnigate serve --settings FILE` starts the service for a standalone test."""
+"""`omnigate serve --settings FILE` starts the service for a test."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from .settings import NotStarted, load
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="omnigate", description="The omniGate service, for standalone tests only.")
+    parser = argparse.ArgumentParser(prog="omnigate", description="The omniGate service, for tests only.")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="start the service")
     serve.add_argument("--settings", required=True, help="a JSON file with the settings")
@@ -33,7 +33,7 @@ def main(argv=None):
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: ending.set())
     running = Running(service)
-    print(json.dumps({"listens": running.port, "mode": settings.mode}), flush=True)
+    print(json.dumps({"listens": running.port, "mode": settings.mode, "key": service.public.hex()}), flush=True)
     ending.wait()
     running.stop()
     return 0

@@ -107,8 +107,12 @@ def look(svc, who, said):
                 if not rows.one("SELECT 1 FROM attempts WHERE job = %s AND state <> 'closed'", j["job"])
             ],
             "attempts": rows.all(
-                "SELECT job, number, machine, ring, profile, state, held, worker, copy, signout, launched, started, proof, lists, rebuilt "
+                "SELECT job, number, machine, ring, profile, state, held, worker, copy, signout, launched, allowed, started, "
+                "proof, ending, lists, rebuilt "
                 "FROM attempts WHERE state <> 'closed' ORDER BY placed"
+            ),
+            "endings": rows.all(
+                "SELECT job, number, machine, state, closed, ending FROM attempts WHERE ending IS NOT NULL ORDER BY placed DESC LIMIT 100"
             ),
             "refused_choices": rows.all(
                 "SELECT p.job, p.number, c.choice, c.reason, c.counted, c.at FROM choices c JOIN permits p USING (permit) "

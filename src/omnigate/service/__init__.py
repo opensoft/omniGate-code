@@ -1,1 +1,1 @@
-"""The omniGate service. This version starts for standalone tests only."""
+"""The omniGate service. This version starts for tests only."""

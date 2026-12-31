@@ -52,11 +52,17 @@ def note(svc, kind, machine, job, number, **body):
         tx.event(kind, machine, job, number, machine, **body)
 
 
-def usable(rows, at, machine, body, nonce, choice):
-    """Whether this machine may use this permit now. Returns the attempt and its redemption."""
+def usable(rows, at, machine, body, nonce, choice, starting=False):
+    """Whether this machine may use this permit now. Returns the attempt and its redemption.
+
+    `starting` asks for the last word before a start. The start deadline counts then.
+    """
     stop = {"do": "stop"}
     if body["machine"] != machine:
         raise Forbid("the permit is for another machine", **stop)
+    allowed = (closing.attempt_of(rows, body["job"], body["attempt"], machine) or {}).get("allowed")
+    if allowed:
+        stop["start_allowed"] = True
     row = rows.one("SELECT * FROM permits WHERE permit = %s", body["permit"])
     if body["recovery"] != rows.run["recovery"]:
         raise Refuse("the permit is from before a recovery", **stop)
@@ -74,17 +80,21 @@ def usable(rows, at, machine, body, nonce, choice):
     if earlier and earlier["choice"] != choice:
         raise Conflict("this one-time value was used with another choice", **stop)
     if earlier and not earlier["accepted"]:
-        raise Repeated(refusal(earlier["reason"]))
+        raise Repeated(refusal(earlier["reason"], earlier["counted"]))
     if attempt["choice"] and not earlier:
         used = closing.redeemed(rows, attempt)
         raise Conflict("the permit was redeemed before" if used else "a choice was accepted before", **stop)
     if attempt["state"] != "open":
         raise Refuse("the attempt is not open", **stop)
-    if row["expires"] <= at:
+    if starting and body["start_by"] <= at:
+        raise Refuse("the start deadline has passed", **stop)
+    if not starting and row["expires"] <= at:
         raise Refuse("the permit has expired", **stop)
     used = closing.redeemed(rows, attempt)
     if used and attempt["started"]:
         raise Conflict("the machine has already reported a start", **stop)
+    if allowed and not starting:
+        raise Conflict("the service has already said to go on with this start", **stop)
     return attempt, used
 
 
@@ -114,8 +124,9 @@ def confirmed(svc, attempt):
         return None
 
 
-def refusal(why):
-    return {"do": "choose again", "class": "refused", "reason": why}
+def refusal(why, fault):
+    """`fault` says whether the choice itself was the cause. Only then does another copy help."""
+    return {"do": "choose again", "class": "refused", "reason": why, "choice_at_fault": fault}
 
 
 def unfit(svc, rows, at, machine, attempt, choice, facts):
@@ -140,8 +151,8 @@ def unfit(svc, rows, at, machine, attempt, choice, facts):
     return wrong
 
 
-def standing(svc, rows, at, job, attempt, facts, shown):
-    """Why current authority or the evidence of the machine does not hold."""
+def standing(svc, rows, at, job, attempt, facts, shown=None):
+    """Why current authority or the evidence of the machine does not hold. `shown` is its own proof."""
     if facts.silent:
         return list(facts.silent)
     machine = attempt["machine"]
@@ -150,9 +161,23 @@ def standing(svc, rows, at, job, attempt, facts, shown):
     if facts.ring is None:
         return wrong
     wrong += authority.proven(svc, at, machine, job, facts)
-    if shown.get("lease") != facts.lease["lease"]:
+    if shown and shown.get("lease") != facts.lease["lease"]:
         wrong.append("the host proof names another lease")
     return wrong
+
+
+def wrong_now(svc, tx, job, attempt, body, choice, facts, signout, shown=None):
+    """Why the input may not be released now, although this machine may use the permit."""
+    wrong = standing(svc, tx, tx.at, job, attempt, facts, shown)
+    if not wrong:
+        wrong = unfit(svc, tx, tx.at, attempt["machine"], attempt, choice, facts)
+    if not wrong and facts.lease["profile"] != body["lease"]["profile"]:
+        wrong = ["the lease has another profile than the permit"]
+    if not wrong and not closing.place_stands(tx, attempt):
+        wrong = ["the place on the machine no longer stands"]
+    if not wrong and attempt["signout"] == "given" and signout is False:
+        wrong = ["the sign-out of the worker copy is not current"]
+    return wrong or delivered(svc, tx, attempt, facts)
 
 
 def decide(svc, machine, body, nonce, choice, shown, facts, signout):
@@ -169,17 +194,7 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
         row = tx.one("SELECT * FROM jobs WHERE job = %s", job)
         if attempt["choice"] is None:
             return choose(svc, tx, row, attempt, body, nonce, choice, shown, facts)
-        wrong = standing(svc, tx, tx.at, row, attempt, facts, shown)
-        if not wrong:
-            wrong = unfit(svc, tx, tx.at, machine, attempt, choice, facts)
-        if not wrong and facts.lease["profile"] != body["lease"]["profile"]:
-            wrong = ["the lease has another profile than the permit"]
-        if not wrong and not closing.place_stands(tx, attempt):
-            wrong = ["the place on the machine no longer stands"]
-        if not wrong and attempt["signout"] == "given" and signout is False:
-            wrong = ["the sign-out of the worker copy is not current"]
-        if not wrong:
-            wrong = delivered(svc, tx, attempt, facts)
+        wrong = wrong_now(svc, tx, row, attempt, body, choice, facts, signout, shown)
         if wrong:
             tx.event("input refused", machine, job, number, machine, why=wrong)
             return Refuse(wrong[0], do="stop")
@@ -196,6 +211,8 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
             "do": "start", "class": "accepted", "permit": body["permit"], "choice": attempt["choice"],
             "command": row["request"]["record"]["command"], "order": row["request"]["record"]["order"],
             "inputs": row["request"].get("inputs", {}), "worker_record": copy,
+            # Two values that the result has to name.
+            "source": row["request"]["record"]["source"], "evidence": row["request"]["record"].get("evidence", []),
         }
 
 
@@ -222,7 +239,7 @@ def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=wrong, choice=choice)
         if counted and count + 1 >= most:
             closing.turned_down(tx, attempt, "the machine used up its choices")
-        return refusal("; ".join(wrong))
+        return refusal("; ".join(wrong), counted)
     tx.set("attempts", closing.key(attempt), choice=choice, worker=choice["worker"], copy=choice["copy"], signout="asked")
     tx.add("taken", job=attempt["job"], number=attempt["number"], worker=choice["worker"], copy=choice["copy"])
     tx.send(
@@ -286,26 +303,26 @@ def give_back(svc, who, said):
     """A machine returns a permit that it cannot use, with its proof that nothing started."""
     machine, shown = who["name"], said["permit"]
     if not signed(svc.public, shown["body"], shown["signature"]):
-        raise Forbid("this service did not issue the permit")
+        raise Forbid("this service did not issue the permit", **closing.counted("no"))
     job, number = shown["body"]["job"], shown["body"]["attempt"]
     with svc.store.change() as tx:
+        no = closing.counted("later" if closing.uncompared(tx, machine) else "no")
         attempt = closing.attempt_of(tx, job, number, machine)
         row = tx.one("SELECT 1 FROM permits WHERE permit = %s", shown["body"]["permit"])
         if attempt is None or row is None:
             tx.event("return refused", machine, job, number, machine, why="the permit is not this machine's")
-            answer = Forbid("the permit is for another machine or not known")
+            answer = Forbid("the permit is for another machine or not known", **no)
         elif closing.redeemed(tx, attempt):
             tx.event("return refused", machine, job, number, machine, why="the input was released")
-            answer = Refuse("the input was already released")
+            answer = Refuse("the input was already released", **closing.counted("no"))
         elif (closing.genuine(said["proof"]) or [None])[0] != "never started":
             tx.event("return refused", machine, job, number, machine, why="no proof")
-            answer = Refuse("the proof does not show that the work never started and never will")
+            answer = Refuse("the proof does not show that the work never started and never will", **closing.counted("no"))
         else:
             if attempt["state"] != "closed":
                 closing.turned_down(tx, attempt, said.get("why", "the machine returned the permit"))
                 tx.event("permit returned", machine, job, number, machine, why=said.get("why"))
-            closing.prove(svc, tx, machine, job, number, said["proof"])
-            answer = {"class": "accepted"}
+            answer = {"class": "accepted"} | closing.counted(closing.prove(svc, tx, machine, job, number, said["proof"]))
     if isinstance(answer, Refuse):
         raise answer
     return answer

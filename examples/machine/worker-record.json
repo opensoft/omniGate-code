@@ -1,0 +1,79 @@
+{
+ "signed_by": "service",
+ "message": {
+  "body": {
+   "job": "job-example",
+   "attempt": 1,
+   "machine": "m1",
+   "worker": "writer",
+   "copy": 1,
+   "until": "2026-01-05T11:00:00Z",
+   "mode": "combination-test"
+  },
+  "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+ },
+ "bytes": "{\"attempt\":1,\"copy\":1,\"job\":\"job-example\",\"machine\":\"m1\",\"mode\":\"combination-test\",\"until\":\"2026-01-05T11:00:00Z\",\"worker\":\"writer\"}",
+ "digest": "sha256:1cfb8eac774effff70609c22bffaf437165b293c17e824e67c0032a794c858f1",
+ "changed": [
+  {
+   "what": "it holds longer",
+   "message": {
+    "body": {
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "worker": "writer",
+     "copy": 1,
+     "until": "2026-01-05T12:00:00Z",
+     "mode": "combination-test"
+    },
+    "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+   }
+  },
+  {
+   "what": "it is for another copy",
+   "message": {
+    "body": {
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "worker": "writer",
+     "copy": 2,
+     "until": "2026-01-05T11:00:00Z",
+     "mode": "combination-test"
+    },
+    "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+   }
+  },
+  {
+   "what": "the machine signed it itself",
+   "message": {
+    "body": {
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "worker": "writer",
+     "copy": 1,
+     "until": "2026-01-05T11:00:00Z",
+     "mode": "combination-test"
+    },
+    "signature": "Luyb1vfCxvhjeuff8JxqAuJCSFCBI4TtKJbhsv0764xsr0K1gcdwNQE-HPMTQZlxf0ulyx6L04rP5M3ij4IgBg"
+   }
+  },
+  {
+   "what": "one bit of its signature is another one",
+   "message": {
+    "body": {
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "worker": "writer",
+     "copy": 1,
+     "until": "2026-01-05T11:00:00Z",
+     "mode": "combination-test"
+    },
+    "signature": "ANAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+   }
+  }
+ ]
+}

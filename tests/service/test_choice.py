@@ -211,7 +211,8 @@ def test_another_choice_is_checked_as_the_first_one(world):
 def test_a_machine_asks_again_until_the_factory_has_signed_out(world):
     w = world()
     job, machine, entry = ready(w)
-    assert machine.redeem(entry) == {"do": "ask again", "class": "waiting"}
+    said = machine.redeem(entry)
+    assert (said["do"], said["class"]) == ("ask again", "waiting") and "inputs" not in said
     assert machine.redeem(entry)["do"] == "ask again"
     w.work()
     said = machine.redeem(entry)

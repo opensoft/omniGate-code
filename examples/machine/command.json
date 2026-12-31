@@ -1,0 +1,17 @@
+{
+ "value": {
+  "version": "provisional.omnigate.command.1",
+  "image": "sha256:51c1833d8f921b1fd92f580aa4be779bc45b97133ba233df513ad97c7d2e3257",
+  "run": [
+   "/usr/bin/rev",
+   "--text",
+   "\u00fc"
+  ],
+  "inputs": [
+   "text"
+  ],
+  "output": "output.txt"
+ },
+ "bytes": "{\"image\":\"sha256:51c1833d8f921b1fd92f580aa4be779bc45b97133ba233df513ad97c7d2e3257\",\"inputs\":[\"text\"],\"output\":\"output.txt\",\"run\":[\"/usr/bin/rev\",\"--text\",\"\u00fc\"],\"version\":\"provisional.omnigate.command.1\"}",
+ "digest": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c"
+}

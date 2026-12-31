@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:host-call",
+  "description": "PROVISIONAL. What stands around every call of a machine. The call itself is described in host.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["call"],
+  "properties": {
+    "marks": {
+      "description": "Two journal marks. Only the report of a lost journal may come without them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["newest", "known"],
+      "properties": {
+        "newest": {
+          "description": "The digest of the last line of this machine's journal.",
+          "type": "string", "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "known": {
+          "description": "The journal mark that this machine believes the service has. The word lost stands where a journal was lost before its first mark.",
+          "anyOf": [{"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}, {"type": "null"}, {"const": "lost"}]
+        }
+      }
+    },
+    "call": {"type": "object"}
+  }
+}

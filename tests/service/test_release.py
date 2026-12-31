@@ -113,6 +113,7 @@ def test_a_renewed_lease_keeps_the_permit(world):
     _, machine, entry = signed_out(w)
     lease = w.parts.enrollment.leases[machine.name]
     lease.update(lease="lease-new", expires="2026-04-01T00:00:00Z")
+    machine.setup["lease"]["lease"] = "lease-new"
     assert machine.redeem(entry)["do"] == "start"
 
 
@@ -120,6 +121,7 @@ def test_a_renewed_lease_with_another_profile_does_not(world):
     w = world()
     job, machine, entry = signed_out(w)
     w.parts.enrollment.leases[machine.name].update(lease="lease-new", profile="another")
+    machine.setup["lease"]["lease"] = "lease-new"
     fails(w, job, machine, entry)
 
 
@@ -262,7 +264,7 @@ def test_a_freeze_stops_a_first_redemption(world):
     _, machine, entry = signed_out(w)
     w.operator("freeze")
     for _ in range(3):
-        assert machine.redeem(entry) == {"do": "ask again", "class": "waiting"}
+        assert machine.redeem(entry)["do"] == "ask again"
     assert not w.observer.releases
     w.operator("unfreeze")
     assert machine.redeem(entry)["do"] == "start"
@@ -281,7 +283,7 @@ def test_a_genuine_proof_without_a_lease_is_refused_and_recorded(world):
     job, machine, entry = signed_out(w)
     proof = machine.proof(entry["permit"], entry["nonce"])
     shown = {k: v for k, v in proof.items() if k not in ("lease", "signature")}
-    said = fails(w, job, machine, entry, proof=shown | {"signature": sign(machine.identity.key, shown)})
+    said = fails(w, job, machine, entry, proof=shown | {"signature": sign(machine.key, shown)})
     assert "lease" in said["reason"]
 
 

@@ -188,5 +188,5 @@ class Store:
             mark.move(now["change"])
 
 
-def schema():
-    return files(__package__).joinpath("schema.sql").read_text()
+def schema(mode):
+    return files(__package__).joinpath("schema.sql").read_text().replace("{mode}", mode)

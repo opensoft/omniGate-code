@@ -23,8 +23,8 @@ def started(svc, who, said):
 def ended(svc, who, said):
     at = said["attempt"]
     with svc.store.change() as tx:
-        counts = closing.prove(svc, tx, who["name"], at["job"], at["number"], said["proof"])
-    return {"class": "accepted", "proof": counts}
+        how = closing.prove(svc, tx, who["name"], at["job"], at["number"], said["proof"])
+    return {"class": "accepted"} | closing.counted(how)
 
 
 def deliver(svc, who, said):
@@ -53,11 +53,12 @@ def deliver(svc, who, said):
             closing.hold(svc, tx, attempt, "the responsible domain has not answered", quiet=True)
         elif state == "refused":
             closing.hold(svc, tx, attempt, f"the result was refused: {why}")
+        proof = {}
         if said.get("proof"):
-            closing.prove(svc, tx, machine, job, number, said["proof"])
+            proof = closing.counted(closing.prove(svc, tx, machine, job, number, said["proof"]))
         if state == "refused":
             closing.settled(svc, tx, closing.attempt_of(tx, job, number))
-    return {"class": "accepted", "result": state}
+    return {"class": "accepted", "result": state} | proof
 
 
 def judge(svc, tx, attempt, body, facts):
@@ -91,6 +92,8 @@ def judge(svc, tx, attempt, body, facts):
 
 def differs(attempt, record, body):
     """What the result says about itself, against the approved order and the accepted choice."""
+    if "output" not in body:
+        return ["the command failed and gave no output"]
     order, wrong = record["order"], []
     for name, said, wanted in (
         ("the choice", body["choice"], attempt["choice"]),

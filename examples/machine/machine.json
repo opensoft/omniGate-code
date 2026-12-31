@@ -1,0 +1,60 @@
+{
+ "version": "provisional.omnigate.machine.1",
+ "mode": "combination-test",
+ "run": "run-example",
+ "service": {
+  "url": "http://192.0.2.10:8080",
+  "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+ },
+ "machine": {
+  "name": "m1",
+  "kind": "linux",
+  "token": "eyJrZXkiOiJlZDQ5MjhjNjI4ZDFjMmM2ZWFlOTAzMzg5MDU5OTU2MTI5NTkyNzNhNWM2M2Y5MzYzNmMxNDYxNGFjODczN2QxIiwibmFtZSI6Im0xIiwicm9sZSI6Imhvc3QiLCJydW4iOiJydW4tZXhhbXBsZSJ9.T4dkMGsa-h_zTLIBiyIKD4ZSHI-dxg11thlsGcXXbN1xx8p-0TeoXsmSqBQzJQa7HJXZpzcdj0BS2_pkKcsIDg",
+  "key": "0303030303030303030303030303030303030303030303030303030303030303"
+ },
+ "lease": {
+  "lease": "lease-m1-1",
+  "expires": "2026-01-06T10:00:00Z"
+ },
+ "copies": [
+  {
+   "worker": "writer",
+   "version": "1",
+   "copy": 1,
+   "profile": "text-worker",
+   "binding": 1
+  }
+ ],
+ "executor": {
+  "name": "open-bot",
+  "version": "1",
+  "digest": "sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683"
+ },
+ "limits": {
+  "zone": "Etc/UTC",
+  "safe": [
+   2000,
+   2147483648,
+   8589934592,
+   1
+  ],
+  "policy_limit": [
+   2000,
+   2147483648,
+   8589934592,
+   1
+  ],
+  "quantum": [
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "commands": [
+  {
+   "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+   "file": "turn-text.json"
+  }
+ ]
+}

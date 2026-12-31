@@ -33,12 +33,25 @@
       "type": "object", "additionalProperties": false, "required": ["body", "signature"],
       "properties": {"body": {"type": "object"}, "signature": {"type": "string", "maxLength": 200}}
     },
+    "words": {"type": "string", "minLength": 1, "maxLength": 200},
+    "used": {
+      "description": "What was measured. What could not be measured is left out.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "seconds": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "cpu_ms": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "peak_memory": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
     "proof": {
       "description": "A proof about the work of one attempt. Without a closed journal it proves nothing.",
       "type": "object", "additionalProperties": false, "required": ["what", "journal_closed"],
       "properties": {
         "what": {"enum": ["ended", "never started"]}, "journal_closed": {"type": "boolean"},
-        "nothing_remains": {"type": "boolean"}, "input_received": {"type": "boolean"}
+        "nothing_remains": {"type": "boolean"}, "input_received": {"type": "boolean"},
+        "ended_by": {"description": "What ended the command.", "$ref": "#/$defs/words"},
+        "command": {"description": "Whether the command ran, as far as this machine can show it.", "enum": ["ran", "did not run", "may have run"]},
+        "used": {"$ref": "#/$defs/used"}
       }
     }
   },
@@ -60,7 +73,8 @@
     },
     "result": {
       "type": "object", "additionalProperties": false,
-      "required": ["attempt", "choice", "source", "ring", "profile", "actions", "addresses", "scope", "command", "inputs", "output", "exit", "evidence", "used"],
+      "required": ["attempt", "choice", "source", "ring", "profile", "actions", "addresses", "scope", "command", "inputs", "exit", "evidence", "used"],
+      "anyOf": [{"required": ["output"]}, {"required": ["failed"]}],
       "properties": {
         "attempt": {"$ref": "#/$defs/attempt"}, "choice": {"$ref": "#/$defs/choice"}, "source": {"$ref": "#/$defs/id"},
         "ring": {"$ref": "#/$defs/id"}, "profile": {"$ref": "#/$defs/id"}, "actions": {"$ref": "#/$defs/names"},
@@ -71,15 +85,9 @@
           "properties": {"digest": {"$ref": "#/$defs/digest"}, "content": {"type": "string", "maxLength": 1000000}}
         },
         "exit": {"type": "integer"},
+        "failed": {"description": "The command failed, and why. An output may be missing then.", "$ref": "#/$defs/words"},
         "evidence": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
-        "used": {
-          "type": "object", "additionalProperties": false,
-          "properties": {
-            "seconds": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
-            "cpu_ms": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
-            "peak_memory": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
-          }
-        },
+        "used": {"$ref": "#/$defs/used"},
         "proof": {"$ref": "#/$defs/proof"},
         "proposals": {"description": "Counted, and never kept.", "type": "array", "maxItems": 64}
       }
@@ -99,7 +107,7 @@
               "steps": {
                 "description": "What the machine did, and which reports the service has confirmed.",
                 "type": "array", "uniqueItems": true,
-                "items": {"enum": ["choice accepted", "input received", "start reported", "result reported", "end reported"]}
+                "items": {"enum": ["choice accepted", "input received", "start allowed", "start reported", "result reported", "end reported"]}
               },
               "proof": {"$ref": "#/$defs/proof"}
             }
@@ -118,6 +126,7 @@
             "at": {"$ref": "#/$defs/moment"}, "online": {"type": "boolean"}, "idle": {"type": "boolean"},
             "battery": {"type": "boolean"}, "zone": {"type": "string", "minLength": 1, "maxLength": 64}, "enforced": {"type": "boolean"},
             "safe": {"$ref": "#/$defs/amounts"}, "policy_limit": {"$ref": "#/$defs/amounts"}, "quantum": {"$ref": "#/$defs/amounts"},
+            "not_fit": {"description": "Why this machine takes no work now. Missing when it is fit.", "$ref": "#/$defs/words"},
             "copies": {
               "type": "array", "maxItems": 1000,
               "items": {
@@ -130,10 +139,17 @@
         "attempts": {
           "type": "array", "maxItems": 1000,
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["job", "number", "running"],
-            "properties": {"job": {"$ref": "#/$defs/long"}, "number": {"$ref": "#/$defs/number"}, "running": {"type": "boolean"}}
+            "type": "object", "additionalProperties": false, "required": ["job", "number", "running", "until"],
+            "properties": {
+              "job": {"$ref": "#/$defs/long"}, "number": {"$ref": "#/$defs/number"}, "running": {"type": "boolean"},
+              "until": {
+                "description": "The end of the signed copy of the worker record that this machine has. Null when it has none.",
+                "anyOf": [{"$ref": "#/$defs/moment"}, {"type": "null"}]
+              }
+            }
           }
-        }
+        },
+        "start": {"description": "The one attempt that this machine is about to start.", "$ref": "#/$defs/attempt"}
       }
     }
   }

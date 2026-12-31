@@ -25,7 +25,7 @@ def store(server, database, tmp_path):
     mark.move(0)
     made = Store(server.dsn(database), mark, Fixed())
     with made.connection() as conn:
-        conn.execute(schema())
+        conn.execute(schema("standalone-test"))
         conn.execute("INSERT INTO run (run, recovery) VALUES ('run-1', 1)")
     yield made
     made.close()

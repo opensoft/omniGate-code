@@ -9,7 +9,7 @@ from . import admission, choice, closing, moments, placement, recovery, results,
 from .api import server
 from .identity import Checker, sign
 from .ports import Approval, Clock, Domain, Enrollment, Evidence, Factory, Launcher, Refused, Rings, Silent, Stranger
-from .records.mark import Mark
+from .records.mark import Journals, Mark
 from .records.store import Restored, Store
 
 log = logging.getLogger(__name__)
@@ -51,12 +51,14 @@ class Service:
             named.append(("parts.clock", asked))
             clock = clock or asked
         self.clock = clock or moments.System()
+        self.callers = set()    # the machines whose first call is recorded, for each recovery
         self.behind = {}    # calls without a usable answer, and when each was tried last
         start.identities(named)
         self.mark = Mark(settings.state)
+        self.journals = Journals(settings.state)
         self.store = Store(settings.database, self.mark, self.clock)
         try:
-            start.database(settings, self.store, self.mark)
+            start.database(settings, self.store, self.mark, self.journals)
             self.key = self.mark.key()
             self.public = self.key.public_key().public_bytes_raw()
             self.notice()

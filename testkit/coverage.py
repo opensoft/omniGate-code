@@ -1,7 +1,8 @@
 """Which test shows which ratified scenario.
 
-`scenarios.json` lists every requirement and scenario of the ratified change with its tests.
-`python -m testkit.coverage SPEC` writes the list again from the specification.
+`scenarios.json` lists every requirement and scenario of the service with its tests.
+`python -m testkit.coverage SPEC CHANGE` writes the list again: from the specification, and from
+the ratified change that is not part of it yet.
 """
 
 import ast
@@ -50,16 +51,30 @@ def read(text):
     return found
 
 
-def make(text):
+def changed(found, text):
+    """The requirements after a ratified change: renamed, then replaced, then the new ones."""
+    kinds = dict(re.findall(r"^## (RENAMED|MODIFIED|ADDED) Requirements\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL))
+    if set(re.findall(r"^## (\w+) Requirements", text, re.MULTILINE)) - set(kinds) or not kinds:
+        raise ValueError("this change does something that is not read here")
+    names = dict(re.findall(r"FROM: `### Requirement: (.+)`\n- TO: `### Requirement: (.+)`", kinds.get("RENAMED", "")))
+    found = [r | {"name": names.get(r["name"], r["name"])} for r in found]
+    new = {r["name"]: r for r in read(kinds.get("MODIFIED", ""))}
+    if (set(new) | set(names.values())) - {r["name"] for r in found}:
+        raise ValueError("this change names a requirement that the specification does not have")
+    return [new.get(r["name"], r) for r in found] + read(kinds.get("ADDED", ""))
+
+
+def make(text, change=None):
     tests = marked()
+    found = read(text) if change is None else changed(read(text), change)
     return {
-        "change": "add-standalone-service", "repository": "opensoft/omniGate-spec", "digest": canonical.digest(text),
+        "change": "add-omnimanager", "repository": "opensoft/omniGate-spec",
+        "digests": {"specification": canonical.digest(text), "change": change and canonical.digest(change)},
         "requirements": [
-            {"name": r["name"], "scenarios": [{"name": s, "tests": tests.get(s, [])} for s in r["scenarios"]]}
-            for r in read(text)
+            {"name": r["name"], "scenarios": [{"name": s, "tests": tests.get(s, [])} for s in r["scenarios"]]} for r in found
         ],
     }
 
 
 if __name__ == "__main__":
-    FILE.write_text(json.dumps(make(Path(sys.argv[1]).read_text()), indent=1, ensure_ascii=False) + "\n")
+    FILE.write_text(json.dumps(make(*(Path(name).read_text() for name in sys.argv[1:])), indent=1, ensure_ascii=False) + "\n")

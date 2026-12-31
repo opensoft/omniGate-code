@@ -1,0 +1,395 @@
+[
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on",
+     "worker_record": {
+      "body": {
+       "job": "job-example",
+       "attempt": 1,
+       "machine": "m1",
+       "worker": "writer",
+       "copy": 1,
+       "until": "2026-01-05T11:00:00Z",
+       "mode": "combination-test"
+      },
+      "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+     }
+    }
+   ],
+   "out_of_service": false
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [],
+   "out_of_service": false,
+   "start": {
+    "job": "job-example",
+    "number": 1,
+    "do": "go on"
+   }
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [],
+   "out_of_service": false,
+   "start": {
+    "job": "job-example",
+    "number": 1,
+    "do": "stop",
+    "reason": "a stop was requested"
+   }
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "stop",
+     "reason": "the run deadline has passed"
+    }
+   ],
+   "out_of_service": true,
+   "send": "journal"
+  }
+ },
+ {
+  "operation": "next",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "launch": {
+    "job": "job-example",
+    "attempt": 1,
+    "machine": "m1"
+   }
+  }
+ },
+ {
+  "operation": "next",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "launch": null
+  }
+ },
+ {
+  "operation": "permit",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "permit": {
+    "body": {
+     "version": "provisional.omnigate.permit.1",
+     "permit": "p-0123456789abcdef0123456789abcdef",
+     "mode": "combination-test",
+     "run": "run-example",
+     "recovery": 1,
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "lease": {
+      "id": "lease-m1-1",
+      "profile": "successor"
+     },
+     "skill": "turn-text",
+     "profile": "text-worker",
+     "policy": "policy-1",
+     "ring": "alpha",
+     "class": "standard",
+     "level": 1,
+     "launcher": {
+      "name": "host-pull",
+      "version": "1",
+      "digest": "sha256:9dac2e536bd2ffcb2c0b2452076ec0dda7312092d8d2ab6f5846a046f4c25f27"
+     },
+     "inputs": {
+      "text": "sha256:6540d9381595d8948e291963fa386b70d4593a7502e16d3df792a2c90d84ba80"
+     },
+     "job_digest": "sha256:e8b7326d131cea7be58bada56e1bec97b515bcfa3900e1625169d0018cb0c5c5",
+     "order": "sha256:f4b7fbd76df46e376cb630f4b6088882c1870b6f42557ab9f61074377176f007",
+     "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+     "issued": "2026-01-05T10:00:00Z",
+     "expires": "2026-01-05T10:10:00Z",
+     "start_by": "2026-01-05T10:15:00Z",
+     "run_by": "2026-01-05T11:15:00Z",
+     "offline_minutes": 60,
+     "added_later": [
+      "worker",
+      "worker_version",
+      "worker_copy",
+      "executor",
+      "binding_revision",
+      "sign_out"
+     ],
+     "not_used": [
+      "agent",
+      "model",
+      "provider",
+      "key",
+      "credential",
+      "spending_limit",
+      "sandbox",
+      "sandbox_recipe",
+      "clearing_request",
+      "temporary_host_record",
+      "runtime_capability_grant",
+      "persona",
+      "behavioral_evidence",
+      "procedure_releases",
+      "context_decisions"
+     ]
+    },
+    "signature": "5gc7qJ8HrmGIPeCoyYR-pknynbstRMmQW81_I4HpGkHg_TR_XEgBtuJh2V0aQNBLwcxd4D_MbSU9YwD9AsKBDw"
+   }
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 200,
+  "answer": {
+   "do": "ask again",
+   "class": "waiting",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 200,
+  "answer": {
+   "do": "choose again",
+   "reason": "the worker copy is not bound to this machine",
+   "choice_at_fault": true,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "do": "start",
+   "permit": "p-0123456789abcdef0123456789abcdef",
+   "choice": {
+    "worker": "writer",
+    "version": "1",
+    "copy": 1,
+    "binding": 1,
+    "executor": {
+     "name": "open-bot",
+     "version": "1",
+     "digest": "sha256:c48c7894cfc7f2409f26b8bb201bc4b41938549f56988b71cc7b64953f93e683"
+    }
+   },
+   "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+   "order": {
+    "command": "sha256:06d06adcda886d44e40df487eeb08db2ab1301771e28ac3b50b5f1680445f32c",
+    "actions": [
+     "read-input",
+     "Text \ud83d\udc4d umdrehen"
+    ],
+    "addresses": [],
+    "scope": "text"
+   },
+   "inputs": {
+    "text": "Gr\u00fc\u00dfe \ud83d\udc69\u200d\ud83d\ude80 e\u0301\r\nsecond line\twith a tab\n\u0001 \"quoted\" \\ \u007f\u2028end"
+   },
+   "worker_record": {
+    "body": {
+     "job": "job-example",
+     "attempt": 1,
+     "machine": "m1",
+     "worker": "writer",
+     "copy": 1,
+     "until": "2026-01-05T11:00:00Z",
+     "mode": "combination-test"
+    },
+    "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+   },
+   "source": "source-alpha",
+   "evidence": [
+    "log"
+   ]
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 409,
+  "answer": {
+   "do": "stop",
+   "reason": "the service has already said to go on with this start",
+   "start_allowed": true,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "return",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "proof": true
+  }
+ },
+ {
+  "operation": "started",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on",
+     "worker_record": {
+      "body": {
+       "job": "job-example",
+       "attempt": 1,
+       "machine": "m1",
+       "worker": "writer",
+       "copy": 1,
+       "until": "2026-01-05T11:00:00Z",
+       "mode": "combination-test"
+      },
+      "signature": "hNAz6n3FpuIdCtg1xYGZiDUkwuOcqSWT9ZbTm--DItbqDJxJvbE2O3fEeRlkzrF8slWt6MzGlDONk_FDVUKPCQ"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "operation": "result",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "result": "waiting"
+  }
+ },
+ {
+  "operation": "result",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "result": "refused",
+   "proof": true
+  }
+ },
+ {
+  "operation": "ended",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "proof": true
+  }
+ },
+ {
+  "operation": "ended",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "proof": false,
+   "later": true
+  }
+ },
+ {
+  "operation": "journal",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "next",
+  "status": 409,
+  "answer": {
+   "class": "other journal mark",
+   "reason": "the service has another journal mark of this machine",
+   "journal": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "next",
+  "status": 409,
+  "answer": {
+   "class": "other journal mark",
+   "reason": "the service has another journal mark of this machine",
+   "journal": null,
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "next",
+  "status": 409,
+  "answer": {
+   "class": "other journal mark",
+   "reason": "the service has another journal mark of this machine",
+   "journal": "lost",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "health",
+  "status": 422,
+  "answer": {
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z",
+   "reason": "the request has the wrong form",
+   "field": "health.report"
+  }
+ },
+ {
+  "operation": "ended",
+  "status": 503,
+  "answer": {
+   "class": "no effect, send again",
+   "reason": "the service cannot tell the time now"
+  }
+ },
+ {
+  "operation": "ended",
+  "status": 500,
+  "answer": {
+   "class": "unknown effect",
+   "reason": "the records failed",
+   "job": "job-example",
+   "look": "status",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ }
+]

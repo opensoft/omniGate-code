@@ -18,7 +18,7 @@ def test_a_result_says_everything_that_a_receipt_needs(monkeypatch):
     assert result["counts"]["starts"] == 1 and result["counts"]["most_starts_of_one_job"] == 1
     assert result["cleanup"] == {"result": "removed", "programs": 0, "left": []}
     states = {row["name"]: row["status"] for row in result["requirements"]}
-    assert len(states) == 37 and set(states.values()) == {"failed"}, "one test shows no whole requirement"
+    assert len(states) == 43 and set(states.values()) == {"failed"}, "one test shows no whole requirement"
     assert len(result["dependencies"]) == 2 and result["run"].startswith("omnigate-")
     assert result["started"] <= result["finished"]
     assert set(result["digests"]) == {"service", "steps", "settings", "scenarios"}

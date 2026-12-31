@@ -163,8 +163,8 @@ def test_a_copy_put_in_place_during_the_work_freezes_at_the_next_change(world):
     saved = w.backup()
     w.health()
     w.server.restore(w.database, saved)
-    status, said = w.host(w.machines["m1"], "health", {"report": w.machines["m1"].report | {
-        "at": w.clock.now(), "copies": []}, "attempts": []})
+    machine = w.machines["m1"]
+    status, said = machine.call("health", {"report": machine.report | {"at": w.clock.now(), "copies": []}, "attempts": []})
     assert status == 500 and said["class"] == "unknown effect"
     assert run(w)["recovering"] and run(w)["recovery"] == 2
 

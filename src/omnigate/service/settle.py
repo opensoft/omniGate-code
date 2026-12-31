@@ -48,7 +48,7 @@ def attempt(svc, who, said):
             proven = row["proof"] if row["clean"] else None
             tx.event(
                 "decision", who["name"], job, number, row["machine"],
-                again=said["again"], reason=said["reason"], proven=proven, held=row["held"], **as_role,
+                again=said["again"], reason=said["reason"], proven=proven, held=row["held"], ending=row["ending"], **as_role,
             )
             closing.close(svc, tx, row, "decided", uncertain=proven is None)
             after = tx.one("SELECT * FROM jobs WHERE job = %s", job)
@@ -121,10 +121,11 @@ def show(svc, who, said):
             "class": "accepted", "job": job, "digest": row["digest"], "waits": row["waits"], "stop": row["stop"],
             "confirm": row["confirm"], "ended": row["ended"], "facts": row["request"] and row["request"]["record"]["facts"],
             "attempts": rows.all(
-                "SELECT number, machine, state, held, closed, worker, copy, signout, started, proof, clean, lists, rebuilt "
+                "SELECT number, machine, state, held, closed, worker, copy, signout, allowed, started, proof, clean, ending, "
+                "lists, rebuilt, (allowed IS NOT NULL OR started IS NOT NULL) AS may_have_started "
                 "FROM attempts WHERE job = %s ORDER BY number", job,
             ),
-            "listed": rows.all("SELECT number, under, machine, worker, copy, lost, proof, out FROM listed WHERE job = %s ORDER BY number", job),
+            "listed": rows.all("SELECT number, under, machine, worker, copy, lost, proof, out, ending FROM listed WHERE job = %s ORDER BY number", job),
             "results": rows.all("SELECT number, machine, digest, at, state, reason, missing, body FROM results WHERE job = %s ORDER BY id", job),
             "journals_missing": closing.missing(rows),
         }
