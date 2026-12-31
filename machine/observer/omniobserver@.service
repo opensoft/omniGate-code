@@ -1,0 +1,21 @@
+# omniObserver for the job's account whose number stands after the @. In the combination test only.
+
+[Unit]
+Description=omniObserver: counts the starts of containers, for a test only
+# It has to be there before the first container can start.
+Before=omnisupervisor@%i.service user@%i.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/omniobserver/omniobserver watch /run/user/%i/docker.sock /var/lib/omniobserver/starts
+StateDirectory=omniobserver
+StateDirectoryMode=0700
+Restart=always
+RestartSec=100ms
+OOMScoreAdjust=-1000
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
