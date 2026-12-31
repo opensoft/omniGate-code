@@ -1,5 +1,7 @@
 """At each contact a machine hears whether to go on."""
 
+from threading import Thread
+
 import pytest
 
 from omnigate.service import contact
@@ -175,24 +177,31 @@ def test_a_repeated_redemption_gets_one_order(world, end):
     assert said["do"] == "stop" and job not in [a["job"] for a in said.get("attempts", [])]
 
 
-def test_a_restore_that_the_last_look_finds_lets_no_input_leave(world, monkeypatch):
+@pytest.mark.parametrize("first", ["this answer", "another request"])
+def test_a_restore_before_the_last_look_lets_no_input_leave(world, monkeypatch, first):
+    """The redemption is stored and its answer is ready. Then a restore comes, and one of the two notices it first."""
     w = world()
-    _, machine, entry = signed_out(w)
+    job, machine, entry = signed_out(w)
     saved = w.backup()
     real = contact.standing
 
     def standing(*args):
         monkeypatch.setattr(contact, "standing", real)
+        assert w.rows("SELECT * FROM redemptions"), "without the restore, the input would leave now"
         w.server.restore(w.database, saved)
+        if first == "another request":
+            other = Thread(target=w.status, args=[job])
+            other.start()
+            other.join()
+            assert w.rows("SELECT recovering FROM run")[0]["recovering"]
         return real(*args)
 
     monkeypatch.setattr(contact, "standing", standing)
-    choice, nonce = machine.choose(entry), "n-1"
-    status, said = machine.call(
-        "redeem", {"permit": entry["permit"], "proof": machine.proof(entry["permit"], nonce), "nonce": nonce, "choice": choice}
-    )
-    assert (status, said["class"]) == (500, "unknown effect") and "inputs" not in said
-    assert w.rows("SELECT recovering FROM run")[0]["recovering"]
+    said = machine.redeem(entry)
+    assert said["class"] == "unknown effect" and "inputs" not in said and not w.observer.releases, said
+    assert w.rows("SELECT recovery, recovering FROM run") == [{"recovery": 2, "recovering": True}]
+    said = machine.redeem(entry)
+    assert said["do"] == "stop" and "before a recovery" in said["reason"]
 
 
 @pytest.mark.parametrize("change", [{"job": ["x"]}, {"attempt": {}}, {"job": None}])

@@ -81,7 +81,7 @@ def person(svc, way, token):
 
 
 def read(svc, way, operation, who, raw):
-    if operation not in WAYS[way]:
+    if operation not in WAYS.get(way, {}):  # another part has a valid name too, and no way in
         raise Refuse("no such operation")
     try:
         said = canonical.read(raw or b"{}")
