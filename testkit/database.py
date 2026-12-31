@@ -103,11 +103,24 @@ class Server:
         return name
 
     def copy(self, name):
-        """A backup: a second database with the present records of the first."""
+        """A backup: a second database with the present records of the first.
+
+        PostgreSQL copies a database only while nobody is connected to it. The service may still work
+        and would come back at once, so until the copy is made nobody gets in.
+        """
         saved = f"t{next(self.names)}"
-        self.cut(name)
-        self._run("CREATE DATABASE {} TEMPLATE {}", saved, name)
-        return saved
+        self._run("ALTER DATABASE {} ALLOW_CONNECTIONS false", name)
+        try:
+            for last in (False, False, True):
+                self.cut(name)
+                try:
+                    self._run("CREATE DATABASE {} TEMPLATE {}", saved, name)
+                    return saved
+                except psycopg.errors.ObjectInUse:  # somebody was half in already
+                    if last:
+                        raise
+        finally:
+            self._run("ALTER DATABASE {} ALLOW_CONNECTIONS true", name)
 
     def restore(self, name, saved):
         """Put an earlier copy in the place of a database. The copy stays usable."""

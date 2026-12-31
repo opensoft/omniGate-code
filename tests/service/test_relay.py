@@ -167,6 +167,36 @@ def test_the_service_and_its_database_go_back_during_a_test(served):
     assert machine.health()["class"] == "accepted"
 
 
+def test_a_backup_while_the_service_keeps_coming_back(served):
+    """The service works by itself in this kit, so it connects again as soon as a backup has cut it off."""
+    import psycopg
+
+    w = served()
+    done = threading.Event()
+
+    def come_back():
+        while not done.is_set():
+            try:
+                with psycopg.connect(w.server.dsn(w.database), autocommit=True) as found:
+                    while not done.is_set():
+                        found.execute("SELECT 1")
+            except psycopg.Error:
+                pass
+
+    threads = [threading.Thread(target=come_back) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    try:
+        saved = [w.backup() for _ in range(8)]
+    finally:
+        done.set()
+        for thread in threads:
+            thread.join()
+    assert len(set(saved)) == 8
+    machine = outsider(w)
+    w.until(lambda: machine.health()["class"] == "accepted")
+
+
 def test_only_the_calls_of_a_machine_go_through(served):
     w = served()
     host, port = w.wire.server.server_address
