@@ -1,6 +1,9 @@
 """The service starts for a test only, or it says which setting is wrong."""
 
+import json
 import shutil
+import subprocess
+import sys
 
 import psycopg
 import pytest
@@ -251,3 +254,43 @@ def test_the_service_itself_refuses_another_mode_and_another_clock(world, combin
     with pytest.raises(NotStarted, match="real clock") as fault:
         Service(load(c.settings), clock=w.clock)
     assert fault.value.setting == "parts.clock"
+
+
+# The service itself is left out here. What counts is the moment between its first line and its waiting.
+MANY_ENDS = """
+import os, random, signal, sys, threading, time
+from omnigate.service import __main__ as program
+
+class Nothing:
+    port, mode, public = 1, "standalone-test", b""
+    def __init__(self, *_):
+        pass
+    def stop(self):
+        pass
+
+class Asked(Nothing):
+    def __init__(self, *_):
+        def ask():
+            until = time.perf_counter() + random.random() * 0.0004
+            while time.perf_counter() < until:
+                pass
+            os.kill(os.getpid(), signal.SIGTERM)
+        self.thread = threading.Thread(target=ask)
+        self.thread.start()
+    def stop(self):
+        self.thread.join()
+
+program.load, program.Service, program.Running = Nothing, Nothing, Asked
+sys.setswitchinterval(0.000005)
+for _ in range(int(sys.argv[2])):
+    assert program.main(["serve", "--settings", sys.argv[1]]) == 0
+"""
+
+
+def test_a_signal_is_heard_at_every_moment(tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({}))
+    run = [sys.executable, "-c", MANY_ENDS, str(settings), "4000"]
+    # A program that did not hear it would wait for ever.
+    done = subprocess.run(run, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=40)
+    assert done.returncode == 0, done.stderr[-2000:]

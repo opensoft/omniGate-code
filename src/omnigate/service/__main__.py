@@ -5,7 +5,6 @@ import json
 import logging
 import signal
 import sys
-from threading import Event
 
 from . import canonical
 from .app import Running, Service
@@ -29,12 +28,13 @@ def main(argv=None):
     except NotStarted as fault:
         print(f"omnigate did not start: {fault}", file=sys.stderr)
         return 2
-    ending = Event()
-    for name in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(name, lambda *_: ending.set())
+    # Held back from every thread, so that it waits for the line below at whatever moment it comes. A
+    # handler that sets a flag can meet the main thread in the middle of its own look at that flag.
+    asked = {signal.SIGTERM, signal.SIGINT}
+    signal.pthread_sigmask(signal.SIG_BLOCK, asked)
     running = Running(service)
     print(json.dumps({"listens": running.port, "mode": settings.mode, "key": service.public.hex()}), flush=True)
-    ending.wait()
+    signal.sigwait(asked)
     running.stop()
     return 0
 
