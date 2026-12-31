@@ -31,14 +31,16 @@ The format is `omnigate.ring-rules-result.1`.
 | `why` | Only when the examples could not be read: the reason |
 | `source` | The repository and commit, and whether the checkout had changes. Both are empty without git. |
 | `tested` | Version, interface version, whether it can start as a service, and the digests |
-| `tests` | The group and the number of examples |
+| `tests` | The group, the contract version of its examples, and the number of examples. The contract version is empty if the examples could not be read. |
 | `checks` | Each example with the digests of its input and expected decision, and the outcome of each reader |
 | `broken_versions` | Each broken version with its own digest, and whether its example noticed it |
 
-The result does not judge itself against the shared minimum list. That list is kept outside
-the release, so that a release cannot lower its own bar. Compare its examples and digests with
-`checks`. This matters: `status` stays `passed` when somebody removes an example together with
-its entry in the index. `omnigate-rings --all` fails then, because it expects 90 examples.
+The result does not judge itself against the shared
+[minimum list](https://github.com/opensoft/openXfactory/tree/main/tests/omnigate_releases). That
+list is kept outside the release, so that a release cannot lower its own bar. Use its group for
+the same contract version, and compare its examples and digests with `checks`. This matters:
+`status` stays `passed` when somebody removes an example together with its entry in the index.
+`omnigate-rings --all` fails then, because it expects 90 examples.
 
 ## The release record
 

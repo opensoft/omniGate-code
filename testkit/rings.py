@@ -75,16 +75,19 @@ def digest(folder):
     return sha256("".join(lines).encode()).hexdigest()
 
 
+def index():
+    return json.loads((DATA / "cases/index.json").read_bytes())
+
+
 def cases():
     """Every example with the digests of its input and of its expected decision."""
-    rows = json.loads((DATA / "cases/index.json").read_bytes())["cases"]
     return [
         {
             "id": f"{row['case']}/{row['variant']}",
             "input_sha256": row["input_sha256"],
             "expected_sha256": row["expected_sha256"],
         }
-        for row in rows
+        for row in index()["cases"]
     ]
 
 
@@ -164,9 +167,10 @@ def tested():
 
 
 def result():
-    started, why = datetime.now(UTC), None
+    started, contract, why = datetime.now(UTC), None, None
     try:
-        checks = check()
+        checks = check()  # also checks that the index and every example use the same contract version
+        contract = index()["schema_version"]
     except ring_rules.Invalid as exc:
         checks, why = [], str(exc)
     faults = [broken(name) for name in BROKEN]
@@ -181,7 +185,7 @@ def result():
         "finished": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
         "source": {"repository": REPOSITORY, "commit": commit and commit.strip(), "changed": None if changed is None else bool(changed)},
         "tested": tested(),
-        "tests": {"group": GROUP, "collected": len(checks), "passed": passed, "failed": len(checks) - passed},
+        "tests": {"group": GROUP, "contract_version": contract, "collected": len(checks), "passed": passed, "failed": len(checks) - passed},
         "checks": checks,
         "broken_versions": faults,
         "environment": {
@@ -212,7 +216,7 @@ def record():
         "changes": "CHANGELOG.md",
         "test_kit": "python -m testkit.rings --result",
         "result_format": RESULT,
-        "groups": [{"name": GROUP, "cases": cases(), "broken_versions": faults}],
+        "groups": [{"name": GROUP, "contract_version": index()["schema_version"], "cases": cases(), "broken_versions": faults}],
     }
 
 

@@ -24,13 +24,19 @@ def result():
 def test_the_result_names_every_example_and_its_digests(result):
     assert result["status"] == "passed"
     assert result["format"] == kit.RESULT
-    assert result["tests"] == {"group": "ring-rules", "collected": 90, "passed": 90, "failed": 0}
+    assert result["tests"] == {"group": "ring-rules", "contract_version": "candidate.1", "collected": 90, "passed": 90, "failed": 0}
     assert len({row["id"].split("/")[0] for row in result["checks"]}) == 40
     assert {row["id"] for row in result["checks"]} == set(INDEX)
     for row in result["checks"]:
         assert row["readers"] == {"python": "passed", "javascript": "passed"}
         assert row["input_sha256"] == INDEX[row["id"]]["input_sha256"]
         assert row["expected_sha256"] == INDEX[row["id"]]["expected_sha256"]
+
+
+def test_every_example_uses_the_contract_version_that_the_result_names(result):
+    files = sorted((kit.DATA / "cases").glob("*/*.json"))
+    assert len(files) == 180
+    assert {json.loads(file.read_bytes())["schema_version"] for file in files} == {result["tests"]["contract_version"]}
 
 
 def test_every_broken_version_is_noticed_and_has_its_own_digest(result):
@@ -84,6 +90,7 @@ def test_a_changed_or_dropped_example_does_not_pass_unseen(dropped, monkeypatch,
     else:
         assert found["status"] == "failed"
         assert found["why"] == "digest"
+        assert found["tests"]["contract_version"] is None
 
 
 def test_the_digest_can_be_checked_without_the_kit(result):
@@ -102,6 +109,7 @@ def test_the_record_names_the_commit_the_cases_and_the_broken_versions(monkeypat
     assert made["offers_service"] is False
     assert made["tree_sha256"] == kit.sha256(b"100644 blob a\ta\n100644 blob b\tb\n").hexdigest()
     [group] = made["groups"]
+    assert (group["name"], group["contract_version"]) == ("ring-rules", "candidate.1")
     assert {case["id"] for case in group["cases"]} == set(INDEX)
     assert [fault["name"] for fault in group["broken_versions"]] == list(kit.BROKEN)
     answers["status"] = " M README.md\n"
