@@ -4,13 +4,23 @@ Each is taken from the draft source rules at the revisions that the ratified cha
 records. Nothing outside omniGate may rely on them.
 """
 
+from datetime import datetime
 from functools import lru_cache
 from importlib.resources import files
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 from .. import canonical
+
+
+DATES = FormatChecker(formats=())
+
+
+@DATES.checks("date-time", raises=ValueError)
+def there_is(moment):
+    """A pattern lets February 30 through. The pattern beside it says how the text looks."""
+    return not isinstance(moment, str) or bool(datetime.fromisoformat(moment))
 
 
 def load(name):
@@ -26,7 +36,7 @@ def named(uri):
 def schema(name):
     found = load(name)
     Draft202012Validator.check_schema(found)
-    return Draft202012Validator(found, registry=Registry(retrieve=named))
+    return Draft202012Validator(found, registry=Registry(retrieve=named), format_checker=DATES)
 
 
 def problem(name, item):

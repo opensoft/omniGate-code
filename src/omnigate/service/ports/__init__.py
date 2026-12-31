@@ -30,17 +30,18 @@ class Part:
 
     role = None
 
-    def __init__(self, setting, checker, seconds):
+    def __init__(self, setting, checker, seconds, connect=HTTPConnection):
         url = urlsplit(setting["url"])
         self.host, self.port, self.path = url.hostname, url.port or 80, url.path.rstrip("/")
         self.name = setting["name"]
         self.checker = checker
         self.seconds = seconds
+        self.connect = connect
 
     def ask(self, call, body=None):
         raw = canonical.write(body or {})
         nonce = secrets.token_hex(16)
-        conn = HTTPConnection(self.host, self.port, timeout=self.seconds)
+        conn = self.connect(self.host, self.port, timeout=self.seconds)
         try:
             conn.request(
                 "POST", f"{self.path}/{call}", raw,

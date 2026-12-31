@@ -5,6 +5,16 @@
   "answer": {
    "class": "accepted",
    "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [],
+   "out_of_service": false
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
    "attempts": [
     {
      "job": "job-example",
@@ -72,8 +82,28 @@
      "reason": "the run deadline has passed"
     }
    ],
-   "out_of_service": true,
+   "out_of_service": false
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [],
+   "out_of_service": false,
    "send": "journal"
+  }
+ },
+ {
+  "operation": "health",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "attempts": [],
+   "out_of_service": true
   }
  },
  {
@@ -186,6 +216,19 @@
    "do": "choose again",
    "reason": "the worker copy is not bound to this machine",
    "choice_at_fault": true,
+   "choices_left": 2,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 200,
+  "answer": {
+   "do": "choose again",
+   "reason": "launches are frozen",
+   "choice_at_fault": false,
+   "choices_left": 2,
    "class": "refused",
    "time": "2026-01-05T10:00:05.123Z"
   }
@@ -241,28 +284,6 @@
   }
  },
  {
-  "operation": "redeem",
-  "status": 409,
-  "answer": {
-   "do": "stop",
-   "reason": "the service has already said to go on with this start",
-   "start_allowed": true,
-   "class": "refused",
-   "time": "2026-01-05T10:00:05.123Z"
-  }
- },
- {
-  "operation": "redeem",
-  "status": 409,
-  "answer": {
-   "do": "stop",
-   "reason": "no choice is left for this permit",
-   "choice_at_fault": false,
-   "class": "refused",
-   "time": "2026-01-05T10:00:05.123Z"
-  }
- },
- {
   "operation": "return",
   "status": 200,
   "answer": {
@@ -304,7 +325,14 @@
   "answer": {
    "class": "accepted",
    "time": "2026-01-05T10:00:05.123Z",
-   "result": "waiting"
+   "result": "waiting",
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on"
+    }
+   ]
   }
  },
  {
@@ -315,6 +343,22 @@
    "time": "2026-01-05T10:00:05.123Z",
    "result": "refused",
    "proof": true
+  }
+ },
+ {
+  "operation": "result",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "result": "recorded",
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on"
+    }
+   ]
   }
  },
  {
@@ -334,6 +378,23 @@
    "time": "2026-01-05T10:00:05.123Z",
    "proof": false,
    "later": true
+  }
+ },
+ {
+  "operation": "ended",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "proof": false,
+   "later": false,
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on"
+    }
+   ]
   }
  },
  {
@@ -352,6 +413,74 @@
    "time": "2026-01-05T10:00:05.123Z",
    "proof": false,
    "later": true
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 409,
+  "answer": {
+   "do": "stop",
+   "reason": "the service has already said to go on with this start",
+   "start_allowed": true,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 422,
+  "answer": {
+   "do": "stop",
+   "reason": "no choice is left for this permit",
+   "choice_at_fault": false,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "redeem",
+  "status": 403,
+  "answer": {
+   "do": "stop",
+   "reason": "the host proof is not genuine",
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "return",
+  "status": 422,
+  "answer": {
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z",
+   "reason": "the input was already released",
+   "proof": false,
+   "later": false,
+   "attempts": [
+    {
+     "job": "job-example",
+     "number": 1,
+     "do": "go on"
+    }
+   ]
+  }
+ },
+ {
+  "operation": "permit",
+  "status": 422,
+  "answer": {
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z",
+   "reason": "the machine is out of service"
+  }
+ },
+ {
+  "operation": "health",
+  "status": 403,
+  "answer": {
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z",
+   "reason": "this machine is not in the settings"
   }
  },
  {
@@ -391,15 +520,27 @@
    "class": "refused",
    "time": "2026-01-05T10:00:05.123Z",
    "reason": "the request has the wrong form",
+   "malformed": true,
    "field": "health.report"
   }
  },
  {
-  "operation": "ended",
+  "operation": "health",
+  "status": 422,
+  "answer": {
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z",
+   "reason": "the request is not usable JSON: a name stands twice in one object",
+   "malformed": true
+  }
+ },
+ {
+  "operation": "permit",
   "status": 503,
   "answer": {
    "class": "no effect, send again",
-   "reason": "the service cannot tell the time now"
+   "reason": "the records cannot be read now",
+   "time": "2026-01-05T10:00:05.123Z"
   }
  },
  {
@@ -408,8 +549,6 @@
   "answer": {
    "class": "unknown effect",
    "reason": "the records failed",
-   "job": "job-example",
-   "look": "status",
    "time": "2026-01-05T10:00:05.123Z"
   }
  }

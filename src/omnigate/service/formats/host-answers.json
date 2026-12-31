@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:omnigate:provisional:host-answers",
-  "description": "PROVISIONAL. What a machine is answered, one property for each operation.",
+  "description": "PROVISIONAL. What a machine is answered, one property for each operation. A machine decides by class, by do and by the other named fields. A reason is for people, and its words may change.",
   "type": "object",
   "additionalProperties": false,
   "minProperties": 1,
@@ -13,6 +13,7 @@
     "exact": {
       "description": "To the millisecond.",
       "type": "string",
+      "format": "date-time",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
     },
     "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
@@ -66,16 +67,20 @@
     "proof": {"description": "Whether the proof counts.", "type": "boolean"},
     "later": {"description": "Whether a proof that does not count can still count later.", "type": "boolean"},
     "refusal": {
-      "description": "Nothing was accepted. An order for this attempt may stand beside it.",
+      "description": "Nothing was accepted. An order for this attempt may stand beside it. Refused: the same call gets the same answer. No effect, send again: nothing happened, so repeat the call after a pause. Unknown effect: it may have happened. Repeat the same call, which is safe for every operation.",
       "type": "object",
       "additionalProperties": false,
       "required": ["class", "reason"],
       "properties": {
         "class": {"enum": ["refused", "no effect, send again", "unknown effect"]},
         "reason": {"type": "string"},
+        "malformed": {
+          "description": "The call itself is at fault: its form, its JSON, its size or its operation. A repeat does not help.",
+          "const": true
+        },
         "time": {"$ref": "#/$defs/exact"},
         "attempts": {"type": "array", "items": {"$ref": "#/$defs/standing"}},
-        "field": {"description": "What has the wrong form.", "type": "string"},
+        "field": {"description": "What has the wrong form. Only a malformed call has it.", "type": "string"},
         "do": {"const": "stop"},
         "start_allowed": {
           "description": "The service had already said to go on with this start.",
@@ -86,9 +91,7 @@
           "const": false
         },
         "proof": {"$ref": "#/$defs/proof"},
-        "later": {"$ref": "#/$defs/later"},
-        "job": {"type": "string"},
-        "look": {"type": "string"}
+        "later": {"$ref": "#/$defs/later"}
       }
     },
     "other": {
@@ -117,7 +120,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -125,7 +128,10 @@
               "type": "array",
               "items": {"$ref": "#/$defs/standing"}
             },
-            "out_of_service": {"type": "boolean"},
+            "out_of_service": {
+              "description": "An operator, or a lost journal, took this machine out of service. It gets no launch and has to stop its work until an operator puts it back.",
+              "type": "boolean"
+            },
             "send": {
               "description": "The service asks for the whole journal.",
               "const": "journal"
@@ -149,7 +155,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -193,7 +199,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -229,7 +235,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -253,8 +259,10 @@
               }
             },
             "inputs": {
+              "description": "The text of each input. Its UTF-8 bytes have the digest in the permit.",
               "type": "object",
-              "additionalProperties": {"type": "string"}
+              "propertyNames": {"$ref": "#/$defs/id"},
+              "additionalProperties": {"type": "string", "maxLength": 1000000}
             },
             "worker_record": {"$ref": "urn:omnigate:provisional:worker-record"},
             "source": {
@@ -275,7 +283,7 @@
           "properties": {
             "class": {"const": "waiting"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -290,11 +298,11 @@
           "description": "The choice was refused.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["class", "do", "reason", "choice_at_fault"],
+          "required": ["class", "do", "reason", "choice_at_fault", "choices_left"],
           "properties": {
             "class": {"const": "refused"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -305,8 +313,12 @@
             "do": {"const": "choose again"},
             "reason": {"type": "string"},
             "choice_at_fault": {
-              "description": "Whether the choice itself was the cause. Only then does another one help.",
+              "description": "Whether the choice itself was the cause. Only then does another one help. Otherwise show the same copy again, with a new one-time value.",
               "type": "boolean"
+            },
+            "choices_left": {
+              "description": "How many more choices may be refused because of the choice itself. At 0 no further choice is accepted, so return the permit.",
+              "$ref": "#/$defs/count"
             }
           }
         },
@@ -323,7 +335,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -348,7 +360,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -371,7 +383,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -379,7 +391,10 @@
               "type": "array",
               "items": {"$ref": "#/$defs/standing"}
             },
-            "result": {"enum": ["waiting", "recorded", "refused"]},
+            "result": {
+              "description": "Each of the three says that the service has stored the result, so the machine need not repeat it. What follows from it is no matter of the machine.",
+              "enum": ["waiting", "recorded", "refused"]
+            },
             "proof": {"$ref": "#/$defs/proof"},
             "later": {"$ref": "#/$defs/later"}
           }
@@ -397,7 +412,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {
@@ -422,7 +437,7 @@
           "properties": {
             "class": {"const": "accepted"},
             "time": {
-              "description": "When the answer leaves. Missing when the service cannot tell the time.",
+              "description": "When the answer leaves. Missing only when the service cannot tell the time. In a combination test it has its own clock and always can.",
               "$ref": "#/$defs/exact"
             },
             "attempts": {

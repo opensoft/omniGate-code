@@ -4,7 +4,9 @@ import secrets
 import shutil
 import tempfile
 import time
+from contextlib import ExitStack
 from copy import deepcopy
+from http.client import HTTPConnection
 from pathlib import Path
 
 from omnigate.service import canonical, formats, moments
@@ -19,6 +21,7 @@ from .machine import Machine
 from .observer import Observer
 from .parts import Parts
 
+MEMORY = Path("/dev/shm")       # the keys of a test go into memory where that is possible
 MADE = []       # the folder of each world, so that a run can show that nothing remains
 COUNTS = []     # what each observer saw
 FAR = "2026-03-01T00:00:00Z"        # for a world with the clock that a test moves
@@ -47,19 +50,34 @@ PLAN = {
 
 class World:
     mode = "standalone-test"
+    connect = HTTPConnection        # how the service reaches its stand-ins
 
     def __init__(self, server, plan=None, start=True, **plans):
+        """Complete, or not at all: a fault on the way leaves nothing behind."""
+        self.ends = ExitStack()     # what has to end with this world, the last one first
+        self.service = None
+        try:
+            self.build(server, plan, start, plans)
+        except BaseException:
+            self.close()
+            raise
+
+    def build(self, server, plan, start, plans):
         self.server = server
         self.plan = deepcopy(PLAN) | deepcopy(plan or {}) | plans
         self.command_digest = self.plan.get("command", COMMAND)
-        self.clock, self.issuer, self.observer = self.watch(), Issuer(), Observer()
-        self.far = max(FAR, moments.later(self.clock.now(), 0, 30))
-        self.parts = Parts(self.issuer, self.clock)
-        self.database = server.create()
-        shm = Path("/dev/shm")
-        self.folder = Path(tempfile.mkdtemp(prefix="omnigate-state-", dir=shm if shm.is_dir() else None))
+        self.folder = Path(tempfile.mkdtemp(prefix="omnigate-state-", dir=MEMORY if MEMORY.is_dir() else None))
+        self.ends.callback(shutil.rmtree, self.folder, ignore_errors=True)
         MADE.append(self.folder)
-        self.requests, self.service = {}, None
+        self.clock, self.issuer, self.observer = self.watch(), Issuer(), Observer()
+        self.ends.callback(lambda: COUNTS.append(self.observer.counts()))
+        self.far = max(FAR, moments.later(self.clock.now(), 0, 30))
+        self.parts = Parts(self.issuer, self.clock, self.place())
+        self.ends.callback(self.parts.close)
+        self.database = server.create()
+        self.ends.callback(server.drop, self.database)
+        self.ends.callback(self.quit)
+        self.requests = {}
         self.people = {
             "caller": self.issuer.identity("caller", "app-1", kind="client", scope="team-1"),
             "stranger": self.issuer.identity("caller", "app-2", kind="client", scope="team-2"),
@@ -74,12 +92,16 @@ class World:
             self.health()
 
     def close(self):
+        """Everything ends, also when one part of it fails."""
+        self.ends.close()
+
+    def quit(self):
         if self.service:
             self.halt()
-        self.parts.close()
-        self.server.drop(self.database)
-        shutil.rmtree(self.folder, ignore_errors=True)
-        COUNTS.append(self.observer.counts())
+
+    def place(self):
+        """Where the stand-ins wait. None means a free port of this computer."""
+        return None
 
     def __enter__(self):
         return self
@@ -199,7 +221,7 @@ class World:
     # The service
 
     def start(self, **changes):
-        self.service = Service(load(self.settings | changes), clock=self.clock)
+        self.service = Service(load(self.settings | changes), clock=self.clock, connect=self.connect)
         self.tell_key(self.service.public.hex())
         return self.service
 

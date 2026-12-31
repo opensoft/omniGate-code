@@ -1,6 +1,7 @@
 """One service: its settings, its records, the other parts and the work between requests."""
 
 import logging
+from http.client import HTTPConnection
 from threading import Event, Thread
 
 import psycopg
@@ -34,24 +35,25 @@ class Service:
 
     name = "omnigate"
 
-    def __init__(self, settings, clock=None):
+    def __init__(self, settings, clock=None, connect=HTTPConnection):
+        """`connect` opens a connection to a part. A test may reach its stand-ins without an address."""
         # Checked here too, because a program may start the service without the settings file.
         offered(settings.mode)
         real_clock(settings.mode, "clock" not in settings.parts and (clock is None or isinstance(clock, moments.System)))
         self.settings = settings
         self.checker = Checker(settings.run, settings.issuer)
         wait = settings.limits["answer_milliseconds"] / 1000
-        self.parts = {name: kind(settings.parts[name], self.checker, wait) for name, kind in PARTS.items()}
+        self.parts = {name: kind(settings.parts[name], self.checker, wait, connect) for name, kind in PARTS.items()}
         for name, part in self.parts.items():
             setattr(self, name, part)
         self.launchers = {
-            kind: Launcher({"url": row["url"], "name": row["name"]}, self.checker, wait)
+            kind: Launcher({"url": row["url"], "name": row["name"]}, self.checker, wait, connect)
             for kind, row in settings.launchers.items() if "url" in row
         }
         named = [(f"parts.{name}", part) for name, part in self.parts.items()]
         named += [(f"launchers.{kind}", part) for kind, part in self.launchers.items()]
         if "clock" in settings.parts:
-            asked = Clock(settings.parts["clock"], self.checker, wait)
+            asked = Clock(settings.parts["clock"], self.checker, wait, connect)
             named.append(("parts.clock", asked))
             clock = clock or asked
         self.clock = clock or moments.System()
@@ -157,9 +159,10 @@ STEPS = (Service.send, recovery.compare, closing.timers, placement.place, placem
 class Running:
     """The service with its HTTP server and its worker, until `stop`."""
 
-    def __init__(self, service):
+    def __init__(self, service, listening=None):
+        """`listening` is a server for this service that a test has made. The settings name the usual one."""
         self.service = service
-        self.server = server(service, service.settings.listen["host"], service.settings.listen["port"])
+        self.server = listening or server(service, service.settings.listen["host"], service.settings.listen["port"])
         self.port = self.server.server_port
         self.ending = Event()
         self.threads = [

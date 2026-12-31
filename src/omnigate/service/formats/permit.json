@@ -9,12 +9,15 @@
     "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
     "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
     "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
-    "moment": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "moment": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
     "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
     "count": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
     "mode": {"enum": ["standalone-test", "combination-test"]},
-    "names": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 200}},
-    "digests": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
+    "digests": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"$ref": "#/$defs/digest"}
+    },
     "signature": {
       "description": "64 bytes of an Ed25519 signature over the canonical JSON of the body, in base64url without padding.",
       "type": "string",
@@ -66,7 +69,7 @@
       ],
       "properties": {
         "version": {"const": "provisional.omnigate.permit.1"},
-        "permit": {"$ref": "#/$defs/id"},
+        "permit": {"description": "The ID of this permit.", "$ref": "#/$defs/id"},
         "mode": {"$ref": "#/$defs/mode"},
         "run": {"$ref": "#/$defs/id"},
         "recovery": {"$ref": "#/$defs/count"},
@@ -78,18 +81,32 @@
           "additionalProperties": false,
           "required": ["id", "profile"],
           "properties": {
-            "id": {"$ref": "#/$defs/id"},
-            "profile": {"$ref": "#/$defs/id"}
+            "id": {"description": "The lease in the set-up file.", "$ref": "#/$defs/id"},
+            "profile": {
+              "description": "The kind of lease. It is not the profile of the worker copy, and a machine compares it with nothing.",
+              "$ref": "#/$defs/id"
+            }
           }
         },
         "skill": {"$ref": "#/$defs/id"},
-        "profile": {"$ref": "#/$defs/id"},
+        "profile": {"description": "The profile that the chosen worker copy has to have.", "$ref": "#/$defs/id"},
         "policy": {"$ref": "#/$defs/id"},
         "ring": {"$ref": "#/$defs/id"},
-        "class": {"$ref": "#/$defs/id"},
-        "level": {"type": "integer", "minimum": 1, "maximum": 3},
+        "class": {
+          "description": "The class of the work. This version of the service sends standard only.",
+          "$ref": "#/$defs/id"
+        },
+        "level": {
+          "description": "How strictly the job has to be kept apart, from 1 to 3. 1 is for work with ordinary rights, without protected data and without an open network. A machine returns a permit with a level that it does not offer.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
         "launcher": {"$ref": "#/$defs/program"},
-        "inputs": {"description": "The digest of each input.", "$ref": "#/$defs/digests"},
+        "inputs": {
+          "description": "The digest of each input. The names have to be exactly those in the command file. The service cannot see that file, so the machine compares them and returns the permit when they differ.",
+          "$ref": "#/$defs/digests"
+        },
         "job_digest": {"$ref": "#/$defs/digest"},
         "order": {"$ref": "#/$defs/digest"},
         "command": {"$ref": "#/$defs/digest"},
@@ -100,11 +117,35 @@
         "offline_minutes": {"$ref": "#/$defs/count"},
         "added_later": {
           "description": "What is settled only once a choice is accepted.",
-          "$ref": "#/$defs/names"
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["worker", "worker_version", "worker_copy", "executor", "binding_revision", "sign_out"]
+          }
         },
         "not_used": {
-          "description": "Needs that this permit does not have. A machine leaves each one unused.",
-          "$ref": "#/$defs/names"
+          "description": "Needs that this permit does not have. A machine leaves each one unused. This version of the service always names all of them, so a permit that lacks one asks for more than this version offers.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "agent",
+              "model",
+              "provider",
+              "key",
+              "credential",
+              "spending_limit",
+              "sandbox",
+              "sandbox_recipe",
+              "clearing_request",
+              "temporary_host_record",
+              "runtime_capability_grant",
+              "persona",
+              "behavioral_evidence",
+              "procedure_releases",
+              "context_decisions"
+            ]
+          }
         }
       }
     },

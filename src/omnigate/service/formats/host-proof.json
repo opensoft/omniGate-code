@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:host-proof",
+  "description": "PROVISIONAL. What a machine signs each time it shows a permit. Make a new one for each call, also when the call is a repeat. Any other form gets the order to stop.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["host", "lease", "permit", "nonce", "at", "signature"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "moment": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"}
+  },
+  "properties": {
+    "host": {"description": "The name of this machine in its set-up file.", "$ref": "#/$defs/id"},
+    "lease": {"description": "The lease in the set-up file. The service compares it with the one that the enrollment service names.", "$ref": "#/$defs/id"},
+    "permit": {"description": "The ID in the body of the permit.", "$ref": "#/$defs/id"},
+    "nonce": {"description": "The same one-time value as beside the permit in this call.", "$ref": "#/$defs/long"},
+    "at": {
+      "description": "Now, in whole seconds, by the clock of the machine. By the clock of the service it may lie at most 5 seconds ahead and at most as far back as the setting proof_seconds says, which is 60 unless an operator chose another value.",
+      "$ref": "#/$defs/moment"
+    },
+    "signature": {
+      "description": "64 bytes of an Ed25519 signature by the key of the machine, in base64url without padding. It covers the canonical JSON of the five other fields together.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$"
+    }
+  }
+}

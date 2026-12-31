@@ -11,14 +11,14 @@ import json
 import sys
 from pathlib import Path
 
-from . import run, serve
+from . import ending, run, serve
 from .database import Server
 from .outside import Outside
 
 
 def once(server, plan=None):
     """One job from the request to its recorded result. Returns what was seen from outside."""
-    with Outside(server, plan) as w:
+    with ending.until_the_end(lambda: Outside(server, plan)) as w:
         made = w.request(text="omniGate")
         w.parts.domain.approve = True
         status, said = w.submit(made)
@@ -67,6 +67,7 @@ def main():
     given = parser.parse_args()
     if given.all:
         return whole(given)
+    ending.listen()
     if given.serve:
         if not given.folder:
             parser.error("--serve needs --folder")

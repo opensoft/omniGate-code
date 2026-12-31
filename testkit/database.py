@@ -10,6 +10,8 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from . import ending
+
 
 def programs():
     """The newest installed PostgreSQL that has a server, not only a client."""
@@ -41,43 +43,52 @@ class Server:
     """Start with `with Server() as server`. Everything is deleted at the end."""
 
     def __init__(self):
-        self.names = count(1)
+        self.names, self.admin, self.root = count(1), None, None
 
     def __enter__(self):
         self.bin = programs()
-        self.root = Path(tempfile.mkdtemp(prefix="omnigate-pg-"))
-        MADE.append(self.root)
-        data = self.root / "data"
-        env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
         try:
-            subprocess.run(
-                [self.bin / "initdb", "-D", data, "-U", "omnigate", "-A", "trust", "-E", "UTF8", "--no-sync", "--locale=C"],
-                check=True, capture_output=True, env=env,
-            )
-            # Nothing in this server has to survive the test run. Durability is tested by
-            # stopping the service and by restoring copies, not by a power failure.
-            options = (
-                f"-c listen_addresses='' -c unix_socket_directories='{self.root}' "
-                "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200"
-            )
-            subprocess.run(
-                [self.bin / "pg_ctl", "-D", data, "-l", self.root / "log", "-w", "-t", "30", "-o", options, "start"],
-                check=True, capture_output=True, env=env,
-            )
-        except subprocess.CalledProcessError as fault:
-            shutil.rmtree(self.root, ignore_errors=True)
-            raise RuntimeError(f"PostgreSQL did not start: {fault.stderr.decode()}") from fault
-        PROGRAMS.append(int((data / "postmaster.pid").read_text().split()[0]))
-        self.admin = psycopg.connect(self.dsn("postgres"), autocommit=True)
+            with ending.whole():    # a server that is half started cannot be stopped
+                self.begin()
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
-    def __exit__(self, *_):
-        self.admin.close()
-        subprocess.run(
-            [self.bin / "pg_ctl", "-D", self.root / "data", "-m", "immediate", "-w", "stop"],
-            check=False, capture_output=True,
+    def begin(self):
+        self.root = Path(tempfile.mkdtemp(prefix="omnigate-pg-"))
+        MADE.append(self.root)
+        self.data = self.root / "data"
+        self.run("initdb", "-D", self.data, "-U", "omnigate", "-A", "trust", "-E", "UTF8", "--no-sync", "--locale=C")
+        # Nothing in this server has to survive the test run. Durability is tested by
+        # stopping the service and by restoring copies, not by a power failure.
+        options = (
+            f"-c listen_addresses='' -c unix_socket_directories='{self.root}' "
+            "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200"
         )
-        shutil.rmtree(self.root, ignore_errors=True)
+        self.run("pg_ctl", "-D", self.data, "-l", self.root / "log", "-w", "-t", "30", "-o", options, "start")
+        self.program = int((self.data / "postmaster.pid").read_text().split()[0])
+        PROGRAMS.append(self.program)
+        self.admin = psycopg.connect(self.dsn("postgres"), autocommit=True)
+
+    def __exit__(self, *_):
+        ending.last()
+        if self.root is None:
+            return
+        try:
+            if self.admin:
+                self.admin.close()
+        finally:
+            if (self.data / "postmaster.pid").exists():
+                subprocess.run([self.bin / "pg_ctl", "-D", self.data, "-m", "immediate", "-w", "stop"], check=False, capture_output=True)
+            shutil.rmtree(self.root, ignore_errors=True)
+
+    def run(self, name, *words):
+        """One program of PostgreSQL. In a session of its own, Ctrl+C in a terminal does not reach it."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+        done = subprocess.run([self.bin / name, *words], capture_output=True, env=env, start_new_session=True)
+        if done.returncode:
+            raise RuntimeError(f"PostgreSQL did not start: {done.stderr.decode(errors='replace')}")
 
     def dsn(self, name):
         return f"host={self.root} user=omnigate dbname={name}"

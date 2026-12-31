@@ -59,12 +59,13 @@ class Outside(World):
         self.kill()
         return self.start(**changes)
 
-    def close(self):
-        if self.service is not None:
-            self.program.terminate()
-            self.program.communicate(timeout=20)
-            self.service = None
-        super().close()
+    def quit(self):
+        """A program that runs is asked to end, also when it never said that it listens."""
+        program = getattr(self, "program", None)
+        if program and program.poll() is None:
+            program.terminate()
+            program.communicate(timeout=20)
+        self.service = None
 
     def send(self, way, operation, token, body):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=30)

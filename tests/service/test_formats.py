@@ -10,7 +10,7 @@ from testkit.steps import released
 
 scenario = pytest.mark.scenario
 NAMES = [
-    "answers", "caller", "command", "decision", "host", "host-answers", "host-call", "machine", "operator", "permit",
+    "answers", "caller", "command", "decision", "host", "host-answers", "host-call", "host-proof", "machine", "operator", "permit",
     "request", "settings", "worker-record",
 ]
 UNKNOWN = "provisional.omnigate.request.9"
@@ -100,6 +100,58 @@ def test_the_set_up_file_of_the_made_up_machine_has_its_format(world):
         assert formats.problem("machine", made) is None
         assert formats.problem("machine", made | {"service": {"url": "http://127.0.0.1:1"}}) == ("service.key", "this is missing")
         assert formats.problem("machine", made | {"enrollment": "x"}) == ("enrollment", "this name is not known")
+
+
+@pytest.mark.parametrize("moment", ["2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z", "2026-01-05T24:00:00Z", "2026-01-05T10:00:60Z", "0000-01-01T00:00:00Z"])
+def test_a_moment_that_does_not_exist_is_a_fault_of_the_call(world, moment):
+    w = world()
+    machine = w.machines["m1"]
+    status, said = machine.call("health", {"report": machine.report | {"at": moment, "copies": machine.copies}, "attempts": []})
+    assert (status, said.get("field"), said.get("malformed")) == (422, "health.report.at", True)
+    job, machine, entry = released(w)
+    report = machine.report | {"at": w.clock.now(), "copies": machine.copies}
+    row = {"job": job, "number": 1, "running": False, "until": moment}
+    assert machine.call("health", {"report": report, "attempts": [row]})[0] == 422
+    assert formats.problem("host-answers", {"next": {"class": "accepted", "launch": None, "time": moment[:-1] + ".000Z"}})
+
+
+@pytest.mark.parametrize("lacking", ["what", "journal_closed", "nothing_remains", "input_received"])
+def test_a_proof_leaves_nothing_open(world, lacking):
+    """Before, a proof that said never started and nothing about input counted as ended, without a word."""
+    w = world()
+    job, machine, entry = released(w)
+    proof = {k: v for k, v in machine.never().items() if k != lacking}
+    status, said = machine.call("ended", {"attempt": {"job": job, "number": 1}, "proof": proof})
+    assert (status, said.get("field"), said.get("malformed")) == (422, f"ended.proof.{lacking}", True)
+    assert w.attempts(job)[0]["state"] == "open"
+
+
+@pytest.mark.parametrize("name", ["../x", "", ".hidden", "a/b", "a\\b", "x" * 81])
+def test_the_name_of_an_input_is_a_plain_name_everywhere(world, name):
+    w = world()
+    _, _, entry = released(w)
+    permit = {"body": entry["permit"]["body"] | {"inputs": {name: "sha256:" + "0" * 64}}, "signature": entry["permit"]["signature"]}
+    assert formats.problem("permit", permit)
+    answer = {k: v for k, v in entry["input"].items() if k != "inputs"} | {"inputs": {name: "x"}}
+    assert formats.problem("host-answers", {"redeem": answer})
+    assert w.submit(w.request(inputs={name: "sha256:" + "0" * 64}))[0] == 422
+
+
+def test_what_a_permit_leaves_unused_is_known_by_name(world):
+    w = world()
+    _, _, entry = released(w)
+    permit = entry["permit"]
+    listed = formats.schema("permit").schema["properties"]["body"]["properties"]
+    assert permit["body"]["not_used"] == listed["not_used"]["items"]["enum"]
+    assert permit["body"]["added_later"] == listed["added_later"]["items"]["enum"]
+    assert formats.problem("permit", permit | {"body": permit["body"] | {"not_used": ["a new need"]}})
+
+
+def test_a_zone_in_the_set_up_file_can_be_reported(world):
+    w = world()
+    setup = w.machines["m1"].setup | {"service": {"url": "http://127.0.0.1:1", "key": "0" * 64}}
+    for zone in ("", "x" * 65):
+        assert formats.problem("machine", setup | {"limits": setup["limits"] | {"zone": zone}})[0] == "limits.zone"
 
 
 @scenario("An answer changes its form")

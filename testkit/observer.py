@@ -17,6 +17,7 @@ class Observer:
         self.released = {}          # by permit: each different one-time value and input
         self.forbidden = Counter()  # what a machine tried and the service refused
         self.away = 0               # calls of somebody whom the service does not know
+        self.unanswered = 0         # calls that reached the service, while its answer never came as far as the wire
         self.running = set()
         self.most = 0
 
@@ -32,6 +33,11 @@ class Observer:
                     self.released.setdefault(permit, set()).add(body.get("nonce"))
                 elif status != 200:
                     self.forbidden[said.get("reason")] += 1
+
+    def silent(self):
+        """What the service did with this call is not known here, so the count of releases may be too low."""
+        with self.lock:
+            self.unanswered += 1
 
     def start(self, job, number, machine, worker, copy):
         with self.lock:
@@ -60,5 +66,6 @@ class Observer:
                 "most_values_for_one_permit": max(map(len, self.released.values()), default=0),
                 "most_running_at_once": self.most,
                 "calls_of_strangers": self.away,
+                "calls_without_an_answer": self.unanswered,
                 "refused": dict(sorted(self.forbidden.items())),
             }

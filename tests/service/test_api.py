@@ -7,7 +7,7 @@ from threading import Thread
 import pytest
 
 from omnigate.service import canonical
-from omnigate.service.api import WAYS, server
+from omnigate.service.api import WAYS, answer, server
 from testkit.steps import running
 
 scenario = pytest.mark.scenario
@@ -117,6 +117,25 @@ def test_a_request_in_the_wrong_form_is_named(world, body):
     w = world()
     status, said = w.ask("caller", "status", body)
     assert status == 422 and said["field"]
+
+
+@pytest.mark.parametrize("operation, raw", [
+    ("next", b"[]"), ("next", b"{"), ("next", b'{"marks":{},"call":{}}'), ("next", b'{"call":{}}'), ("nothing", b"{}"), ("started", None),
+], ids=["no object", "no JSON", "wrong marks", "no marks", "no such operation", "wrong call"])
+def test_a_malformed_call_says_so(world, operation, raw):
+    """A machine has to know it without reading the reason, and it can do nothing with the caller's own way to look."""
+    w = world()
+    machine = w.machines["m1"]
+    raw = raw or canonical.write({"marks": {"newest": machine.marks[-1], "known": machine.known}, "call": {}})
+    status, said = answer(w.service, "host", operation, machine.token, raw)
+    assert (status, said["class"], said.get("malformed")) == (422, "refused", True)
+
+
+def test_a_refusal_for_another_reason_is_not_malformed(world):
+    w = world()
+    machine = w.machines["m1"]
+    status, said = machine.call("permit", {"job": "job-nobody", "number": 1})
+    assert status == 422 and "malformed" not in said
 
 
 @pytest.fixture

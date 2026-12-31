@@ -5,7 +5,7 @@ believes the service has. A machine that was set back names an older one. A mach
 missed an answer names an older one too, and finds the right one in its own journal.
 """
 
-from .answers import Refuse
+from .answers import Refuse, Unusable
 from .records.mark import LOST
 
 
@@ -20,7 +20,7 @@ def admit(svc, machine, operation, marks, call):
     if operation == "journal" and call == {"lost": True}:
         svc.journals.keep(machine, None, LOST)  # only where there is none
     elif marks is None:
-        raise Refuse("a call names two journal marks", field="marks")
+        raise Unusable("a call names two journal marks", field="marks")
     else:
         here = svc.journals.keep(machine, marks["known"], marks["newest"])
         if here != marks["known"]:

@@ -5,6 +5,7 @@ A skipped test counts as failed. `--result-part FILE` writes what each test gave
 """
 
 import json
+import signal
 from collections import Counter
 from pathlib import Path
 
@@ -21,6 +22,8 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
+    # A run that is asked to end does what Ctrl+C does, so that no key and no database stays behind.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     if config.getoption("--broken"):
         broken.apply(config.getoption("--broken"))
         outside.Outside.command = ["-m", "testkit.broken", config.getoption("--broken")]

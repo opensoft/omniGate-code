@@ -1,0 +1,22 @@
+[
+ {
+  "what": "a name stands twice",
+  "bytes": "{\"a\":1,\"a\":1}"
+ },
+ {
+  "what": "a text holds U+0000",
+  "bytes": "\"\\u0000\""
+ },
+ {
+  "what": "a text holds half of a pair",
+  "bytes": "\"\\ud83d\""
+ },
+ {
+  "what": "a word that is no JSON",
+  "bytes": "NaN"
+ },
+ {
+  "what": "nothing at all",
+  "bytes": ""
+ }
+]

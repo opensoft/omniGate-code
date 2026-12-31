@@ -1,9 +1,12 @@
 """The made-up machine as a program of its own, against the test kit as another one."""
 
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -64,8 +67,8 @@ def play(tmp_path):
     yield make
     for program in started:
         if program.poll() is None:
-            program.kill()
-        program.communicate(timeout=10)
+            program.terminate()     # not killed: a kit that still runs has to remove its keys
+        program.communicate(timeout=30)
 
 
 def starts(tmp_path):
@@ -104,6 +107,79 @@ def test_every_answer_is_lost_once(play, tmp_path):
     counts = kit.end()["counts"]
     assert counts["waiting"] == [] and counts["permits_that_released_input"] == 1
     assert [row["job"] for row in starts(tmp_path)] == [job]
+
+
+def below(program):
+    """This process and everything that it started."""
+    found, more = [], [program.pid]
+    while more:
+        pid = more.pop()
+        found.append(pid)
+        for task in Path(f"/proc/{pid}/task").glob("*/children"):
+            more += [int(child) for child in task.read_text().split()]
+    return found
+
+
+def listening(pids):
+    """The addresses on which these processes wait for a connection, as the system sees it."""
+    own = set()
+    for pid in pids:
+        for file in Path(f"/proc/{pid}/fd").iterdir():
+            try:
+                own.add(str(file.readlink()))
+            except OSError:
+                pass        # closed meanwhile
+    found = []
+    for name in ("tcp", "tcp6", "udp", "udp6"):
+        for line in Path(f"/proc/net/{name}").read_text().splitlines()[1:]:
+            row = line.split()
+            if (row[3] == "0A" or name.startswith("udp")) and f"socket:[{row[9]}]" in own:
+                address, port = row[1].split(":")
+                found.append((".".join(str(int(address[n:n + 2], 16)) for n in (6, 4, 2, 0)) if len(address) == 8 else address, int(port, 16)))
+    return found
+
+
+def test_nothing_but_the_wire_has_an_address(tmp_path):
+    kit = Kit(tmp_path)
+    try:
+        pids = below(kit.program) + [kit.said["postgresql"]]
+        host, port = kit.said["listens"].removeprefix("http://").split(":")
+        assert listening(pids) == [(host, int(port))]
+    finally:
+        kit.end()
+
+
+@pytest.mark.parametrize("how", ["TERM", "HUP", "INT"])
+def test_a_kit_that_is_asked_to_end_leaves_nothing_behind(tmp_path, how):
+    kit = Kit(tmp_path)
+    folders, database = [Path(one) for one in kit.said["folders"]], kit.said["postgresql"]
+    assert kit.order("job hello")["job"] and all(one.is_dir() for one in folders) and Path(f"/proc/{database}").exists()
+    assert (folders[0] / "state/signing.key").exists() and (tmp_path / "out/machine.json").exists()
+    kit.program.send_signal(getattr(signal, "SIG" + how))
+    kit.program.communicate(timeout=30)
+    assert kit.program.returncode == 128 + getattr(signal, "SIG" + how)
+    assert not [one for one in folders if one.exists()] and not list((tmp_path / "out").iterdir())
+    assert not Path(f"/proc/{database}").exists()
+
+
+# The kit with another folder for its keys, so that this test sees only its own ones.
+ELSEWHERE = "import sys; from pathlib import Path; from testkit import world; world.MEMORY = Path({!r}); from testkit.__main__ import main; sys.exit(main())"
+
+
+def test_a_kit_that_is_asked_to_end_while_it_starts_leaves_nothing_behind(tmp_path):
+    """At six moments of the start, which takes about a second."""
+    with tempfile.TemporaryDirectory(prefix="t-") as shown:     # a short path, because a socket file cannot have a long one
+        programs = [subprocess.Popen(
+            [sys.executable, "-c", ELSEWHERE.format(shown), "--serve", "127.0.0.1:0", "--folder", str(tmp_path / f"out-{n}")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=ROOT, env=os.environ | {"TMPDIR": shown},
+        ) for n in range(6)]
+        for program in programs:
+            time.sleep(0.25)
+            program.terminate()
+        for program in programs:
+            program.communicate(timeout=60)
+        assert not list(Path(shown).iterdir())
+    assert not [out for out in tmp_path.glob("out-*") if list(out.iterdir())]
 
 
 def test_a_wrong_set_up_file_is_named(tmp_path):

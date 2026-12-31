@@ -13,6 +13,7 @@ from omnigate.service import canonical, identity
 from omnigate.service.ports.pull import GUARANTEES
 
 from .issuer import Issuer
+from .within import Plain
 
 
 class No(Exception):
@@ -273,9 +274,9 @@ class Clock(Part):
 
 
 class Parts:
-    """All stand-ins behind one address on the local machine."""
+    """All stand-ins behind one address on the local machine, or behind one socket file."""
 
-    def __init__(self, issuer, clock):
+    def __init__(self, issuer, clock, file=None):
         self.issuer = issuer
         self.stranger = Issuer("another-run")
         self.approval, self.factory = Approval(issuer), Factory(issuer)
@@ -294,7 +295,7 @@ class Parts:
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = Plain(str(file), Handler) if file else ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
 

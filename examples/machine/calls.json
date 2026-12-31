@@ -458,6 +458,36 @@
     "proof": {
      "what": "ended",
      "journal_closed": true,
+     "nothing_remains": false,
+     "input_received": true,
+     "ended_by": "the run deadline",
+     "command": "ran",
+     "used": {
+      "seconds": 3600,
+      "cpu_ms": 900
+     }
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"attempt\":{\"job\":\"job-example\",\"number\":1},\"proof\":{\"command\":\"ran\",\"ended_by\":\"the run deadline\",\"input_received\":true,\"journal_closed\":true,\"nothing_remains\":false,\"used\":{\"cpu_ms\":900,\"seconds\":3600},\"what\":\"ended\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:77ebd68e328764b128929574c0c0b72f5e682c981e9876483f2104fa6a9e869f"
+ },
+ {
+  "operation": "ended",
+  "path": "/host/ended",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "attempt": {
+     "job": "job-example",
+     "number": 1
+    },
+    "proof": {
+     "what": "ended",
+     "journal_closed": true,
      "nothing_remains": true,
      "input_received": true,
      "ended_by": "the run deadline",
@@ -471,6 +501,31 @@
   },
   "bytes": "{\"call\":{\"attempt\":{\"job\":\"job-example\",\"number\":1},\"proof\":{\"command\":\"ran\",\"ended_by\":\"the run deadline\",\"input_received\":true,\"journal_closed\":true,\"nothing_remains\":true,\"used\":{\"cpu_ms\":900,\"seconds\":3600},\"what\":\"ended\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
   "digest": "sha256:4ea0866ecaae16364eb552f81623d08f43a1183975fc11e437d0b8ca96476b68"
+ },
+ {
+  "operation": "ended",
+  "path": "/host/ended",
+  "value": {
+   "marks": {
+    "newest": "sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534",
+    "known": "sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d"
+   },
+   "call": {
+    "attempt": {
+     "job": "job-example",
+     "number": 1
+    },
+    "proof": {
+     "what": "ended",
+     "journal_closed": true,
+     "nothing_remains": true,
+     "input_received": true,
+     "command": "did not run"
+    }
+   }
+  },
+  "bytes": "{\"call\":{\"attempt\":{\"job\":\"job-example\",\"number\":1},\"proof\":{\"command\":\"did not run\",\"input_received\":true,\"journal_closed\":true,\"nothing_remains\":true,\"what\":\"ended\"}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "digest": "sha256:e7ac9e6a21bdaac3a5068972bfd26593d7c6cf586cea864b84afcc47baea9607"
  },
  {
   "operation": "journal",

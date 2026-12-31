@@ -225,8 +225,9 @@ def test_a_machine_asks_again_until_the_factory_has_signed_out(world):
 def test_a_machine_uses_up_its_choices(world):
     w = world({"limits": {"choices": 2}})
     job, machine, entry = ready(w)
-    for _ in range(2):
-        assert machine.redeem(entry, machine.choose(entry, executor=executor("x")))["do"] == "choose again"
+    for left in (1, 0):
+        said = machine.redeem(entry, machine.choose(entry, executor=executor("x")))
+        assert (said["do"], said["choices_left"]) == ("choose again", left)
     said = machine.redeem(entry, machine.choose(entry))
     refused(w, entry, said, "no choice is left")
     assert said["do"] == "stop" and w.attempts(job)[0]["state"] == "open"
@@ -330,6 +331,7 @@ def test_a_repeat_of_a_refused_choice_gets_the_same_refusal(world):
     _, machine, entry = ready(w)
     wrong = machine.choose(entry, executor=executor("x"))
     first = machine.redeem(entry, wrong, nonce="n-1")
+    assert first["choices_left"] == 1
     for _ in range(4):
         assert machine.redeem(entry, wrong, nonce="n-1") == first
     assert machine.redeem(entry, machine.choose(entry, executor=executor("y")), nonce="n-1")["do"] == "stop"

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from omnigate.service import canonical
+from omnigate.service import api, canonical
 from omnigate.service.identity import sign, text
 from omnigate.service.placement import ADDED_LATER, NOT_USED
 
@@ -70,6 +70,15 @@ PLAIN = {
     "one inside the other": {"list": [{"y": [], "x": {}}, "x"], "deep": {"b": {"b": 1, "a": 2}, "a": []}},
 }
 
+# What no program may read as one of these messages. JSON itself lets the first three through.
+UNREADABLE = {
+    "a name stands twice": '{"a":1,"a":1}',
+    "a text holds U+0000": '"\\u0000"',
+    "a text holds half of a pair": '"\\ud83d"',
+    "a word that is no JSON": "NaN",
+    "nothing at all": "",
+}
+
 
 def exact(value):
     """A value with the bytes that a digest or signature is made from."""
@@ -96,7 +105,8 @@ def flipped(message):
 def files():
     permit, record = signed(SERVICE, PERMIT), signed(SERVICE, RECORD)
     proof = PROOF | {"signature": sign(MACHINE, PROOF)}
-    standing = [SPOT | {"do": "go on", "worker_record": record}]
+    onward = [SPOT | {"do": "go on"}]
+    standing = [onward[0] | {"worker_record": record}]
     good = {"class": "accepted", "time": AT}
     marks = {"newest": MARKS[2], "known": MARKS[1]}
     report = {
@@ -131,7 +141,13 @@ def files():
             result | {"output": {"digest": canonical.digest(output), "content": output}},
             result | {"exit": 1, "failed": "it left a folder in place of its output"},
         ],
-        "ended": [{"attempt": SPOT, "proof": ended}],
+        "ended": [
+            # A file could not be removed yet. The second proof follows once the slot is empty.
+            {"attempt": SPOT, "proof": ended | {"nothing_remains": False}},
+            {"attempt": SPOT, "proof": ended},
+            # The input was not the one in the permit, so nothing was started.
+            {"attempt": SPOT, "proof": {"what": "ended", "journal_closed": True, "nothing_remains": True, "input_received": True, "command": "did not run"}},
+        ],
         "journal": [
             {"entries": [SPOT | {
                 "ring": "alpha", "profile": "text-worker", "worker": "writer", "copy": 1, "proof": ended,
@@ -140,33 +156,48 @@ def files():
         ],
     }
     refused = {"class": "refused", "time": AT}
+    wrong_form = refused | {"reason": "the request has the wrong form", "malformed": True}
+    calm = good | {"attempts": [], "out_of_service": False}
     answers = {
         "health": [
-            good | {"attempts": standing, "out_of_service": False},
-            good | {"attempts": [], "out_of_service": False, "start": SPOT | {"do": "go on"}},
-            good | {"attempts": [], "out_of_service": False, "start": SPOT | {"do": "stop", "reason": "a stop was requested"}},
-            good | {"attempts": [SPOT | {"do": "stop", "reason": "the run deadline has passed"}], "out_of_service": True, "send": "journal"},
+            calm, calm | {"attempts": standing},
+            calm | {"start": SPOT | {"do": "go on"}}, calm | {"start": SPOT | {"do": "stop", "reason": "a stop was requested"}},
+            calm | {"attempts": [SPOT | {"do": "stop", "reason": "the run deadline has passed"}]},
+            calm | {"send": "journal"}, calm | {"out_of_service": True},
         ],
         "next": [good | {"launch": {"job": JOB, "attempt": 1, "machine": NAME}}, good | {"launch": None}],
         "permit": [good | {"permit": permit}],
         "redeem": [
             {"do": "ask again", "class": "waiting", "time": AT},
-            {"do": "choose again", "reason": "the worker copy is not bound to this machine", "choice_at_fault": True, **refused},
+            {"do": "choose again", "reason": "the worker copy is not bound to this machine", "choice_at_fault": True, "choices_left": 2, **refused},
+            {"do": "choose again", "reason": "launches are frozen", "choice_at_fault": False, "choices_left": 2, **refused},
             good | {
                 "do": "start", "permit": PERMIT["permit"], "choice": CHOICE, "command": PERMIT["command"], "order": ORDER,
                 "inputs": {"text": INPUT}, "worker_record": record, "source": "source-alpha", "evidence": ["log"],
             },
-            {"do": "stop", "reason": "the service has already said to go on with this start", "start_allowed": True, **refused},
-            {"do": "stop", "reason": "no choice is left for this permit", "choice_at_fault": False, **refused},
         ],
         "return": [good | {"proof": True}],
         "started": [good | {"attempts": standing}],
-        "result": [good | {"result": "waiting"}, good | {"result": "refused", "proof": True}],
-        "ended": [good | {"proof": True}, good | {"proof": False, "later": True}],
+        "result": [good | {"result": "waiting", "attempts": onward}, good | {"result": "refused", "proof": True}, good | {"result": "recorded", "attempts": onward}],
+        "ended": [good | {"proof": True}, good | {"proof": False, "later": True}, good | {"proof": False, "later": False, "attempts": onward}],
         "journal": [good, good | {"proof": False, "later": True}],
     }
+    rows = [
+        {"operation": name, "path": f"/host/{name}"} | exact({"marks": marks, "call": call}) for name, rows in calls.items() for call in rows
+    ] + [{"operation": "journal", "path": "/host/journal"} | exact({"call": {"lost": True}})]
     return {
+        "wire.json": {
+            "about": "One whole request as it travels, and the most that one request may have.",
+            "request": {
+                "method": "POST", "path": rows[0]["path"], "body": rows[0]["bytes"],
+                "headers": {
+                    "Authorization": f"Bearer {TOKEN}", "Content-Length": str(len(rows[0]["bytes"].encode())), "Content-Type": "application/json",
+                },
+            },
+            "most_bytes": {"journal": api.JOURNAL, "every other operation": api.MOST},
+        },
         "canonical.json": [{"what": what} | exact(value) for what, value in PLAIN.items()],
+        "unreadable.json": [{"what": what, "bytes": raw} for what, raw in UNREADABLE.items()],
         "keys.json": {
             "about": "These keys exist for the examples only. Use them for nothing else.",
             "issuer": public(ISSUER), "service": public(SERVICE), "machine": public(MACHINE), "stranger": public(STRANGER),
@@ -201,20 +232,31 @@ def files():
             "bytes": canonical.write(PROOF).decode(), "digest": canonical.digest(PROOF),
             "changed": [{"what": "it has another one-time value", "message": altered(signed(MACHINE, PROOF), "nonce", to="n-other")}],
         },
-        "calls.json": [
-            {"operation": name, "path": f"/host/{name}"} | exact({"marks": marks, "call": call}) for name, rows in calls.items() for call in rows
-        ] + [{"operation": "journal", "path": "/host/journal"} | exact({"call": {"lost": True}})],
+        "calls.json": rows,
         "answers.json": [
-            {"operation": name, "status": 200 if row["class"] != "refused" or row["do"] == "choose again" else 409, "answer": row}
-            for name, rows in answers.items() for row in rows
+            {"operation": name, "status": 200, "answer": row} for name, given in answers.items() for row in given
+        ] + [
+            {"operation": "redeem", "status": 409, "answer": {
+                "do": "stop", "reason": "the service has already said to go on with this start", "start_allowed": True, **refused,
+            }},
+            {"operation": "redeem", "status": 422, "answer": {
+                "do": "stop", "reason": "no choice is left for this permit", "choice_at_fault": False, **refused,
+            }},
+            {"operation": "redeem", "status": 403, "answer": {"do": "stop", "reason": "the host proof is not genuine", **refused}},
+            {"operation": "return", "status": 422, "answer": refused | {
+                "reason": "the input was already released", "proof": False, "later": False, "attempts": onward,
+            }},
+            {"operation": "permit", "status": 422, "answer": refused | {"reason": "the machine is out of service"}},
+            {"operation": "health", "status": 403, "answer": refused | {"reason": "this machine is not in the settings"}},
         ] + [
             {"operation": "next", "status": 409, "answer": {
                 "class": "other journal mark", "reason": "the service has another journal mark of this machine", "journal": found, "time": AT,
             }} for found in (MARKS[2], None, "lost")
         ] + [
-            {"operation": "health", "status": 422, "answer": refused | {"reason": "the request has the wrong form", "field": "health.report"}},
-            {"operation": "ended", "status": 503, "answer": {"class": "no effect, send again", "reason": "the service cannot tell the time now"}},
-            {"operation": "ended", "status": 500, "answer": {"class": "unknown effect", "reason": "the records failed", "job": JOB, "look": "status", "time": AT}},
+            {"operation": "health", "status": 422, "answer": wrong_form | {"field": "health.report"}},
+            {"operation": "health", "status": 422, "answer": wrong_form | {"reason": "the request is not usable JSON: a name stands twice in one object"}},
+            {"operation": "permit", "status": 503, "answer": {"class": "no effect, send again", "reason": "the records cannot be read now", "time": AT}},
+            {"operation": "ended", "status": 500, "answer": {"class": "unknown effect", "reason": "the records failed", "time": AT}},
         ],
         "machine.json": {
             "version": "provisional.omnigate.machine.1", "mode": MODE, "run": RUN,

@@ -1,0 +1,17 @@
+{
+ "about": "One whole request as it travels, and the most that one request may have.",
+ "request": {
+  "method": "POST",
+  "path": "/host/health",
+  "body": "{\"call\":{\"attempts\":[{\"job\":\"job-example\",\"number\":1,\"running\":false,\"until\":\"2026-01-05T11:00:00Z\"}],\"report\":{\"at\":\"2026-01-05T10:00:05Z\",\"battery\":false,\"copies\":[{\"copy\":1,\"profile\":\"text-worker\",\"version\":\"1\",\"worker\":\"writer\"}],\"enforced\":true,\"idle\":true,\"online\":true,\"policy_limit\":[2000,2147483648,8589934592,1],\"quantum\":[1,1,1,1],\"safe\":[2000,2147483648,8589934592,1],\"zone\":\"Etc/UTC\"},\"start\":{\"job\":\"job-example\",\"number\":1}},\"marks\":{\"known\":\"sha256:c7dfc0040899c458fa62c77d0e6b3970114d0ee7b25cec4fa57189d9cc17172d\",\"newest\":\"sha256:b2219f9e1e841d00b780839b0d986114728d3d21465ac10a59524b7eb52cc534\"}}",
+  "headers": {
+   "Authorization": "Bearer eyJrZXkiOiJlZDQ5MjhjNjI4ZDFjMmM2ZWFlOTAzMzg5MDU5OTU2MTI5NTkyNzNhNWM2M2Y5MzYzNmMxNDYxNGFjODczN2QxIiwibmFtZSI6Im0xIiwicm9sZSI6Imhvc3QiLCJydW4iOiJydW4tZXhhbXBsZSJ9.T4dkMGsa-h_zTLIBiyIKD4ZSHI-dxg11thlsGcXXbN1xx8p-0TeoXsmSqBQzJQa7HJXZpzcdj0BS2_pkKcsIDg",
+   "Content-Length": "615",
+   "Content-Type": "application/json"
+  }
+ },
+ "most_bytes": {
+  "journal": 67108864,
+  "every other operation": 4194304
+ }
+}

@@ -365,6 +365,25 @@ def _():
     canonical.write = lambda item: canonical.json.dumps(turned(item), separators=(",", ":"), ensure_ascii=False).encode() if item else real(item)
 
 
+@broken("quiet-fault", "test_api.py::test_a_malformed_call_says_so[no JSON]", "does not say that the call itself is at fault")
+def _():
+    api.Unusable = Refuse
+
+
+@broken("any-date", "test_formats.py::test_a_moment_that_does_not_exist_is_a_fault_of_the_call[2026-02-30T00:00:00Z]", "takes a day that does not exist")
+def _():
+    formats.DATES.checkers.clear()
+
+
+@broken("spelled-wire", "test_relay.py::test_a_call_in_another_spelling_does_not_go_by_uncounted[/host/re%64eem]", "lets a call through that it does not recognize")
+def _():
+    import re
+
+    from testkit import relay
+
+    relay.CALL = re.compile("/host/([^/]+)")
+
+
 @broken("open-wire", "test_relay.py::test_only_the_calls_of_a_machine_go_through", "lets every call through to the service")
 def _():
     from testkit import relay

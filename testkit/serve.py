@@ -11,10 +11,13 @@ import time
 from pathlib import Path
 
 from omnigate.service import canonical
+from omnigate.service.api import Quiet, application
 from omnigate.service.app import Running
 
+from . import ending
 from .relay import STEPS, Relay
 from .run import commit
+from .within import Whole, Within
 from .world import Combination
 
 FILE = "turn-text.json"
@@ -36,29 +39,45 @@ class Served(Combination):
 
     def __init__(self, server, address, folder, command=None, limits=None):
         self.out, self.given, self.job_now = Path(folder), command or EXAMPLE, None
-        self.wire = None
+        self.wire = self.running = None
         self.address = address
         super().__init__(server, PLAN | {"command": canonical.digest(self.given), "limits": limits or {}})
+
+    def build(self, *given):
+        super().build(*given)
         self.wire.actions = {"stop": lambda: self.stop(self.job_now), "withdraw": self.withdraw}
         self.write()
+
+    # Only the wire has an address. Everything else waits behind a file in the private folder.
+
+    def place(self):
+        return self.folder / "parts"
+
+    def connect(self, host, port, timeout):
+        return Within(self.place(), timeout)
 
     # The wire has to be there before the set-up file can name it, and the service comes last.
 
     def setup(self, name, row):
         if self.wire is None:
             self.wire = Relay(*self.address, self.observer)
+            self.ends.callback(self.wire.close)
         made = super().setup(name, row)
         return made | {"service": {"url": self.wire.url, "key": None}, "commands": [{"command": self.command_digest, "file": FILE}]}
 
     def start(self, **changes):
         super().start(**changes)
-        self.running = Running(self.service)
-        self.wire.target = self.running.port
+        file = self.folder / "service"
+        listening = Whole(str(file), Quiet)
+        listening.set_app(application(self.service))
+        self.running = Running(self.service, listening)
+        self.wire.target = file
         return self.service
 
     def halt(self):
         self.wire.target = None
-        self.running.stop()
+        running, self.running = self.running, None
+        running.stop() if running else super().halt()
 
     def health(self):
         """Only the machine from outside reports itself."""
@@ -71,15 +90,10 @@ class Served(Combination):
         self.out.mkdir(parents=True, exist_ok=True)
         (self.setup_file, self.command_file) = files = self.out / "machine.json", self.out / FILE
         for file, value in zip(files, (self.machines["m1"].setup, self.given)):
-            file.touch(mode=0o600)
+            file.unlink(missing_ok=True)        # one from before could be open to others
+            self.ends.callback(file.unlink, missing_ok=True)
+            file.touch(mode=0o600, exist_ok=False)
             file.write_bytes(canonical.write(value))
-
-    def close(self):
-        if self.wire:
-            self.wire.close()
-        super().close()
-        for file in (self.setup_file, self.command_file):
-            file.unlink(missing_ok=True)
 
     def withdraw(self):
         self.parts.approval.jobs[self.job_now]["current"] = False
@@ -199,8 +213,12 @@ def run(server, given, orders=sys.stdin, say=print):
     host, _, port = given.serve.rpartition(":")
     command = json.loads(Path(given.command).read_text()) if given.command else None
     limits = {name: int(value) for name, _, value in (one.partition("=") for one in given.limit or [])}
-    with Served(server, (host, int(port)), given.folder, command, limits) as w:
-        say(json.dumps({"listens": w.wire.url, "set-up file": str(w.setup_file), "command file": str(w.command_file), "run": w.issuer.run}), flush=True)
+    with ending.until_the_end(lambda: Served(server, (host, int(port)), given.folder, command, limits)) as w:
+        say(json.dumps({
+            "listens": w.wire.url, "set-up file": str(w.setup_file), "command file": str(w.command_file), "run": w.issuer.run,
+            # What remains if this program is killed without a chance to clean up.
+            "folders": [str(w.folder), str(server.root)], "postgresql": server.program,
+        }), flush=True)
         for line in orders:
             if line.strip() == "end":
                 break

@@ -19,6 +19,13 @@ class Refuse(Answer):
     status, kind = 422, "refused"
 
 
+class Unusable(Refuse):
+    """The request itself is at fault, whatever it asks for. Nobody has to read the reason for that."""
+
+    def __init__(self, reason, **more):
+        super().__init__(reason, malformed=True, **more)
+
+
 class Forbid(Refuse):
     status = 403
 

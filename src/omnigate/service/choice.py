@@ -31,7 +31,7 @@ def redeem(svc, who, said):
         note(svc, "refused permit", machine, job, number, why=answer.body["reason"])
         raise
     except Repeated as earlier:
-        return earlier.answer
+        return earlier.answer(svc)
     facts = authority.gather(svc, row, machine, attempt["ring"], attempt["profile"], choice)
     # Before the sign-out is given, a "no" would only be old news by the time it counts.
     standing = confirmed(svc, attempt) if attempt["signout"] == "given" else None
@@ -42,9 +42,14 @@ def redeem(svc, who, said):
 
 
 class Repeated(Exception):
-    def __init__(self, answer):
+    """This choice was refused before. The machine gets the same answer again."""
+
+    def __init__(self, choice, counted):
         super().__init__()
-        self.answer = answer
+        self.choice, self.counted = choice, counted
+
+    def answer(self, svc):
+        return refusal(svc, self.choice["reason"], self.choice["counted"], self.counted)
 
 
 def note(svc, kind, machine, job, number, **body):
@@ -80,7 +85,7 @@ def usable(rows, at, machine, body, nonce, choice, starting=False):
     if earlier and earlier["choice"] != choice:
         raise Conflict("this one-time value was used with another choice", **stop)
     if earlier and not earlier["accepted"]:
-        raise Repeated(refusal(earlier["reason"], earlier["counted"]))
+        raise Repeated(earlier, used_up(rows, body["permit"]))
     if attempt["choice"] and not earlier:
         used = closing.redeemed(rows, attempt)
         raise Conflict("the permit was redeemed before" if used else "a choice was accepted before", **stop)
@@ -124,9 +129,15 @@ def confirmed(svc, attempt):
         return None
 
 
-def refusal(why, fault):
+def used_up(rows, permit):
+    """How many choices for this permit were refused because of the choice itself."""
+    return rows.one("SELECT count(*) AS n FROM choices WHERE permit = %s AND counted", permit)["n"]
+
+
+def refusal(svc, why, fault, counted):
     """`fault` says whether the choice itself was the cause. Only then does another copy help."""
-    return {"do": "choose again", "class": "refused", "reason": why, "choice_at_fault": fault}
+    left = max(0, svc.settings.limits["choices"] - counted)
+    return {"do": "choose again", "class": "refused", "reason": why, "choice_at_fault": fault, "choices_left": left}
 
 
 def unfit(svc, rows, at, machine, attempt, choice, facts):
@@ -190,7 +201,7 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
             tx.event("refused permit", machine, job, number, machine, why=answer.body["reason"])
             return answer
         except Repeated as earlier:
-            return earlier.answer
+            return earlier.answer(svc)
         row = tx.one("SELECT * FROM jobs WHERE job = %s", job)
         if attempt["choice"] is None:
             return choose(svc, tx, row, attempt, body, nonce, choice, shown, facts)
@@ -219,7 +230,7 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
 def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
     """Accept the choice or refuse it. Only a fault of the choice itself uses one up."""
     machine, permit = attempt["machine"], body["permit"]
-    count = tx.one("SELECT count(*) AS n FROM choices WHERE permit = %s AND counted", permit)["n"]
+    count = used_up(tx, permit)
     most = svc.settings.limits["choices"]
     if count >= most:
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=["no choice is left"])
@@ -239,7 +250,7 @@ def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=wrong, choice=choice)
         if counted and count + 1 >= most:
             closing.turned_down(tx, attempt, "the machine used up its choices")
-        return refusal("; ".join(wrong), counted)
+        return refusal(svc, "; ".join(wrong), counted, count + counted)
     tx.set("attempts", closing.key(attempt), choice=choice, worker=choice["worker"], copy=choice["copy"], signout="asked")
     tx.add("taken", job=attempt["job"], number=attempt["number"], worker=choice["worker"], copy=choice["copy"])
     tx.send(

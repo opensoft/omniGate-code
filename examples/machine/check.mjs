@@ -32,15 +32,28 @@ const canonical = (value) => {
   return JSON.stringify(value);
 };
 
+// A text that two programs could read differently is no message. JSON.parse() lets a doubled name
+// through, so the value is written again here. Another program has to notice it while it reads.
+const usable = (text) => {
+  try {
+    const value = JSON.parse(text);
+    const clean = (one) => typeof one === "string" ? one.isWellFormed() && !one.includes("\0")
+      : !one || typeof one !== "object" || Object.entries(one).every(([k, v]) => clean(k) && clean(v));
+    return clean(value) && canonical(value) === text;
+  } catch { return false; }
+};
+
 const digest = (text) => "sha256:" + createHash("sha256").update(text, "utf8").digest("hex");
 const start = Buffer.from("302a300506032b6570032100", "hex"); // what stands before a bare Ed25519 key
-const signed = (key, message) => verify(
+// Only one spelling of a signature is right: base64url without padding.
+const signed = (key, message) => /^[A-Za-z0-9_-]{86}$/.test(message.signature) && verify(
   null, Buffer.from(canonical(message.body), "utf8"),
   createPublicKey({ key: Buffer.concat([start, Buffer.from(key, "hex")]), format: "der", type: "spki" }),
   Buffer.from(message.signature, "base64url"),
 );
 
 const exact = (row, what) => {
+  expect(usable(row.bytes), `${what}: not usable`);
   expect(canonical(row.value) === row.bytes, `${what}: other bytes`);
   expect(digest(row.bytes) === row.digest, `${what}: another digest`);
   count.bytes += 1;
@@ -49,7 +62,12 @@ const exact = (row, what) => {
 
 const keys = read("keys.json");
 for (const row of read("canonical.json")) exact(row, row.what);
-for (const row of read("calls.json")) exact(row, `a call of ${row.operation}`);
+const calls = read("calls.json");
+for (const row of calls) exact(row, `a call of ${row.operation}`);
+for (const row of read("unreadable.json")) {
+  expect(!usable(row.bytes), `accepted although ${row.what}`);
+  count.refused += 1;
+}
 const command = read("command.json");
 exact(command, "the command file");
 
@@ -64,19 +82,36 @@ for (const name of ["permit.json", "worker-record.json", "host-proof.json"]) {
   }
 }
 
+// What travels: the call, the token of the set-up file, and the length in bytes and not in characters.
+const { request } = read("wire.json");
+const setup = read("machine.json");
+expect(request.method === "POST" && calls.some((row) => row.path === request.path && row.bytes === request.body), "the request is no call");
+expect(request.headers.Authorization === `Bearer ${setup.machine.token}`, "the request has another token");
+expect(request.headers["Content-Length"] === String(Buffer.byteLength(request.body)), "the request has another length");
+
+// The proof stands in a call with its signature beside its other fields.
+const proof = read("host-proof.json");
+expect(canonical(proof.sent) === canonical({ ...proof.message.body, signature: proof.message.signature }), "the proof is sent in another form");
+expect(calls.some((row) => canonical(row.value.call.proof ?? null) === canonical(proof.sent)), "no call has the proof");
+
 // What a machine compares before it starts anything.
 const permit = read("permit.json").message.body;
 expect(permit.command === command.digest, "the permit names another command file");
+const names = (some) => canonical([...some].sort(before));
+expect(names(Object.keys(permit.inputs)) === names(command.value.inputs), "the permit and the command file name other inputs");
 for (const { operation, answer } of read("answers.json")) {
-  if (operation === "permit") expect(signed(keys.service, answer.permit), "the permit in an answer was not accepted");
+  if (operation === "permit" && answer.permit) expect(signed(keys.service, answer.permit), "the permit in an answer was not accepted");
   if (answer.do !== "start") continue;
   expect(digest(canonical(answer.order)) === permit.order, "the order is not the one in the permit");
   expect(signed(keys.service, answer.worker_record), "the worker record in an answer was not accepted");
-  for (const [name, text] of Object.entries(answer.inputs)) {
+  expect(names(Object.keys(answer.inputs ?? {})) === names(Object.keys(permit.inputs)), "an answer has other inputs than the permit");
+  for (const [name, text] of Object.entries(answer.inputs ?? {})) {
     expect(digest(text) === permit.inputs[name], `the input ${name} has another digest`);
     count.inputs += 1;
   }
 }
+
+expect(count.inputs > 0, "no answer releases an input");
 
 console.log(JSON.stringify({ wrong, count }));
 process.exitCode = wrong.length ? 1 : 0;

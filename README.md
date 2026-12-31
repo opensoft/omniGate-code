@@ -87,29 +87,50 @@ on a large machine. `python -m pytest -q tests` runs the same tests in one proce
 
 A machine side is a program such as omniManager. Two things help to build one:
 
-- The [examples](examples/machine/README.md) show every message with its exact
-  bytes, digests and signatures. You can use them without any code of omniGate.
+- The [examples](examples/machine/README.md) say how a machine calls the service
+  and show every message with its exact bytes, digests and signatures. You can use
+  them without any code of omniGate.
 - The kit can serve one combination test. It starts the service and the made-up
-  factory, and writes a set-up file for one machine:
+  factory, and writes the files for one machine:
 
 ```sh
 python -m testkit --serve 127.0.0.1:8080 --folder out --result result.json
 ```
 
-Give `out/machine.json` to the machine. It holds the machine's keys for this
-test, so keep it private. The kit then takes one order in each line, for example
-`job hello` or `at after input lose`. `help` lists them all, and `end` stops the
-test and deletes everything but the result.
+The kit then takes one order in each line, for example `job hello` or
+`at after input lose`. `help` lists them all, and `end` stops the test.
 
 To see it work without a real machine, start the made-up one in a second
-terminal:
+terminal. It ends after one job:
 
 ```sh
-python -m testkit.alone --setup out/machine.json --starts starts.jsonl
+python -m testkit.alone --setup out/machine.json --starts starts.jsonl --jobs 1
 ```
 
-The kit listens on the address that you name and nowhere else. The connection is
-not encrypted, so use an address that only the test machine can reach.
+**For a real machine** three things differ:
+
+- **The address:** name one that the machine can reach. `127.0.0.1` works on the
+  same computer only. The connection is not encrypted, so nobody else should be
+  able to reach that address.
+- **The command file:** give your own with `--command FILE`. The usual one names
+  an image that does not exist. [command.json](src/omnigate/service/formats/command.json)
+  describes the file, and the image has to be on the machine already.
+- **The two files in `out`:** copy `machine.json` and `turn-text.json` into one
+  folder on the machine. The first one holds the machine's keys for this test, so
+  keep it private.
+
+`--limit NAME=NUMBER` changes a limit of the service, for example
+`--limit permit_seconds=120`. You can repeat it. The names are under `limits` in
+[settings.json](src/omnigate/service/formats/settings.json).
+
+The kit listens on the address that you name and on no other. The service and the
+made-up factory wait behind files in a private folder. When the test ends, also
+with Ctrl+C or `kill`, everything but the result is deleted. After `kill -9` two
+folders remain, the first one with keys of the test, and PostgreSQL runs on. The
+first line that the kit writes names all three.
+
+The result counts what passed on the wire. When `calls_without_an_answer` is not
+0, the service may have released more input than was counted.
 
 ### Start it yourself
 

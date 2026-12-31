@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:omnigate:provisional:host",
-  "description": "PROVISIONAL. What a machine sends, one property for each operation.",
+  "description": "PROVISIONAL. What a machine sends, one property for each operation. What stands here as the value of an operation is the call in host-call.json.",
   "type": "object",
   "additionalProperties": false,
   "minProperties": 1,
@@ -10,7 +10,7 @@
     "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
     "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
     "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
-    "moment": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "moment": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
     "names": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 200}},
     "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
     "amounts": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minItems": 4, "maxItems": 4},
@@ -35,20 +35,28 @@
     },
     "words": {"type": "string", "minLength": 1, "maxLength": 200},
     "used": {
-      "description": "What was measured. What could not be measured is left out.",
+      "description": "What was measured. What could not be measured is left out. A part of a unit is cut off.",
       "type": "object", "additionalProperties": false,
       "properties": {
-        "seconds": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
-        "cpu_ms": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
-        "peak_memory": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+        "seconds": {"description": "Seconds from the start of the command to its end.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "cpu_ms": {"description": "Milliseconds of processor time, over all processors and all processes of the command together.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "peak_memory": {"description": "Bytes: the most memory that the command had at one moment, with all its processes.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
       }
     },
     "proof": {
       "description": "A proof about the work of one attempt. Without a closed journal it proves nothing. One that says never started proves nothing either when it also says that the command ran or may have run, what ended it or what it used.",
-      "type": "object", "additionalProperties": false, "required": ["what", "journal_closed"],
+      "type": "object", "additionalProperties": false, "required": ["what", "journal_closed", "nothing_remains", "input_received"],
       "properties": {
-        "what": {"enum": ["ended", "never started"]}, "journal_closed": {"type": "boolean"},
-        "nothing_remains": {"type": "boolean"}, "input_received": {"type": "boolean"},
+        "what": {
+          "description": "Never started: this machine received no input, started nothing and never will. Ended: the work is over. That is also the right word when the input arrived and nothing was started. With received input, never started counts as ended.",
+          "enum": ["ended", "never started"]
+        },
+        "journal_closed": {"description": "The journal says that this attempt is closed, so nothing of it can start here any more.", "type": "boolean"},
+        "nothing_remains": {
+          "description": "Nothing of the work is left on the machine. While something may be left, say false. Send a second proof with true once the slot is empty: only that one gives the place free.",
+          "type": "boolean"
+        },
+        "input_received": {"description": "The journal says that the input arrived. Input that was lost from memory before that line counts as not received.", "type": "boolean"},
         "ended_by": {"description": "What ended the command.", "$ref": "#/$defs/words"},
         "command": {"description": "Whether the command ran, as far as this machine can show it.", "enum": ["ran", "did not run", "may have run"]},
         "used": {"$ref": "#/$defs/used"}
@@ -60,14 +68,21 @@
     "permit": {"$ref": "#/$defs/attempt"},
     "redeem": {
       "type": "object", "additionalProperties": false, "required": ["permit", "proof", "nonce", "choice"],
-      "properties": {"permit": {"$ref": "#/$defs/permit"}, "proof": {"type": ["object", "null"]}, "nonce": {"$ref": "#/$defs/long"}, "choice": {"$ref": "#/$defs/choice"}}
+      "properties": {
+        "permit": {"$ref": "#/$defs/permit"},
+        "proof": {"description": "The proof of the machine, as host-proof.json describes it. With another one or none, the answer is to stop.", "type": ["object", "null"]},
+        "nonce": {"description": "A one-time value with at least 64 random bits, new for each choice. While the service says to ask again, or no answer came, repeat the same one with the same choice.", "$ref": "#/$defs/long"},
+        "choice": {"$ref": "#/$defs/choice"}
+      }
     },
     "return": {
+      "description": "Give back a permit that this machine cannot use. Only while no choice for it was accepted and each call that showed it was answered. In every other case, and always when input arrived, send ended.",
       "type": "object", "additionalProperties": false, "required": ["permit", "proof"],
       "properties": {"permit": {"$ref": "#/$defs/permit"}, "proof": {"$ref": "#/$defs/proof"}, "why": {"type": "string", "maxLength": 200}}
     },
-    "started": {"$ref": "#/$defs/attempt"},
+    "started": {"description": "The command of this attempt has been started.", "$ref": "#/$defs/attempt"},
     "ended": {
+      "description": "A proof by itself, for any attempt of this machine. Repeat it until an answer with proof true arrives. A second proof may follow, see nothing_remains.",
       "type": "object", "additionalProperties": false, "required": ["attempt", "proof"],
       "properties": {"attempt": {"$ref": "#/$defs/attempt"}, "proof": {"$ref": "#/$defs/proof"}}
     },
@@ -79,16 +94,23 @@
         "attempt": {"$ref": "#/$defs/attempt"}, "choice": {"$ref": "#/$defs/choice"}, "source": {"$ref": "#/$defs/id"},
         "ring": {"$ref": "#/$defs/id"}, "profile": {"$ref": "#/$defs/id"}, "actions": {"$ref": "#/$defs/names"},
         "addresses": {"$ref": "#/$defs/names"}, "scope": {"$ref": "#/$defs/id"}, "command": {"$ref": "#/$defs/digest"},
-        "inputs": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
+        "inputs": {"type": "object", "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"$ref": "#/$defs/digest"}},
         "output": {
+          "description": "The text that the command left. Send its content whenever the whole call fits into one request. An output that does not fit there is a failure of the command, and the result then carries none.",
           "type": "object", "additionalProperties": false, "required": ["digest"],
-          "properties": {"digest": {"$ref": "#/$defs/digest"}, "content": {"type": "string", "maxLength": 1000000}}
+          "properties": {
+            "digest": {"description": "Of the UTF-8 bytes of the content.", "$ref": "#/$defs/digest"},
+            "content": {"description": "Counted in Unicode code points.", "type": "string", "maxLength": 1000000}
+          }
         },
-        "exit": {"type": "integer"},
+        "exit": {"description": "The exit code of the command.", "type": "integer"},
         "failed": {"description": "The command failed, and why. An output may be missing then.", "$ref": "#/$defs/words"},
-        "evidence": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
+        "evidence": {
+          "description": "A digest for each name that the answer with the input asks for. The service compares the names, and keeps the digests for a person who looks later. This version knows one name: log, the bytes that the command wrote to its standard output and its standard error, in the order in which the machine read them.",
+          "type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}
+        },
         "used": {"$ref": "#/$defs/used"},
-        "proof": {"$ref": "#/$defs/proof"},
+        "proof": {"description": "The proof may come with the result or by itself.", "$ref": "#/$defs/proof"},
         "proposals": {"description": "Counted, and never kept.", "type": "array", "maxItems": 64}
       }
     },
@@ -105,7 +127,7 @@
               "ring": {"$ref": "#/$defs/id"}, "profile": {"$ref": "#/$defs/id"},
               "worker": {"$ref": "#/$defs/id"}, "copy": {"$ref": "#/$defs/number"},
               "steps": {
-                "description": "What the machine did, and which reports the service has confirmed.",
+                "description": "What the machine did, and which reports the service has confirmed. A report that was sent and not confirmed does not stand here. Start allowed means that the service had said to go on.",
                 "type": "array", "uniqueItems": true,
                 "items": {"enum": ["choice accepted", "input received", "start allowed", "start reported", "result reported", "end reported"]}
               },
@@ -137,11 +159,13 @@
           }
         },
         "attempts": {
+          "description": "Each attempt whose input has arrived and whose end the service has not confirmed yet.",
           "type": "array", "maxItems": 1000,
           "items": {
             "type": "object", "additionalProperties": false, "required": ["job", "number", "running", "until"],
             "properties": {
-              "job": {"$ref": "#/$defs/long"}, "number": {"$ref": "#/$defs/number"}, "running": {"type": "boolean"},
+              "job": {"$ref": "#/$defs/long"}, "number": {"$ref": "#/$defs/number"},
+              "running": {"description": "Its command was started, and this machine does not know that it has ended.", "type": "boolean"},
               "until": {
                 "description": "The end of the signed copy of the worker record that this machine has. Null when it has none.",
                 "anyOf": [{"$ref": "#/$defs/moment"}, {"type": "null"}]

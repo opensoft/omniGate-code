@@ -7,7 +7,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 import psycopg
 
 from .. import admission, callers, canonical, choice, contact, journals, operate, recovery, results, settle
-from ..answers import Again, Answer, Forbid, Refuse, Unknown
+from ..answers import Again, Answer, Forbid, Unknown, Unusable
 from ..formats import problem
 from ..identity import Stranger
 from ..ports import Refused, Silent
@@ -35,6 +35,15 @@ WAYS = {
 }
 # These only read, so nothing can have happened when they fail.
 READS = {"status", "evidence", "receipt", "capabilities", "look", "show", "permit"}
+
+
+def most(way, operation):
+    """How many bytes one request may have."""
+    return JOURNAL if (way, operation) == ("host", "journal") else MOST
+
+
+def oversized(way, operation):
+    return Unusable(f"send a POST with at most {most(way, operation) // 1024 // 1024} MiB")
 
 
 def answer(svc, way, operation, token, raw):
@@ -80,13 +89,13 @@ def answered(svc, way, operation, token, raw):
             svc.notice()
         except psycopg.Error:
             log.exception("the database that was put in place cannot be read")
-        fault = Unknown("the database was restored", **named(said))
+        fault = Unknown("the database was restored", **named(way, said))
     except psycopg.Error:
         log.exception("%s/%s: the database failed", way, operation)
-        fault = Again("the records cannot be read now") if operation in READS else Unknown("the records failed", **named(said))
+        fault = Again("the records cannot be read now") if operation in READS else Unknown("the records failed", **named(way, said))
     except Exception:
         log.exception("%s/%s failed", way, operation)
-        fault = Unknown("the service failed", **named(said))
+        fault = Unknown("the service failed", **named(way, said))
     return fault.status, fault.body
 
 
@@ -103,13 +112,13 @@ def person(svc, way, token):
 
 def read(svc, way, operation, who, raw):
     if operation not in WAYS[way]:
-        raise Refuse("no such operation")
+        raise Unusable("no such operation")
     try:
         said = canonical.read(raw or b"{}")
     except canonical.Malformed as fault:
         if way == "host":
             choice.note(svc, "unusable request", who["name"], None, None, operation=operation, why=str(fault))
-        raise Refuse(f"the request is not usable JSON: {fault}") from fault
+        raise Unusable(f"the request is not usable JSON: {fault}") from fault
     return said
 
 
@@ -117,7 +126,7 @@ def opened(said):
     """The two journal marks and the call itself."""
     wrong = problem("host-call", said)
     if wrong:
-        raise Refuse("the request has the wrong form", field=wrong[0])
+        raise Unusable("the request has the wrong form", field=wrong[0])
     return said.get("marks"), said["call"]
 
 
@@ -125,7 +134,7 @@ def fits(way, operation, said):
     if operation != "submit":
         wrong = problem(way, {operation: said})
         if wrong:
-            raise Refuse("the request has the wrong form", field=wrong[0])
+            raise Unusable("the request has the wrong form", field=wrong[0])
 
 
 def told(svc, way, operation, who, said, body):
@@ -148,8 +157,13 @@ def told(svc, way, operation, who, said, body):
     return body | {"attempts": found} if found else body
 
 
-def named(said):
-    """The job that a failed request was about, and where its state can be seen."""
+def named(way, said):
+    """The job that a failed request was about, and where its state can be seen.
+
+    A machine cannot look there. It repeats the same call, and that is safe for each of them.
+    """
+    if way == "host":
+        return {}
     found = {"look": "status"}
     for part in (said, *(said.get(k) for k in ("envelope", "attempt") if isinstance(said, dict))):
         if isinstance(part, dict):
@@ -167,9 +181,8 @@ def application(svc):
             size = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
             size = -1
-        most = JOURNAL if (way, operation) == ("host", "journal") else MOST
-        if environ["REQUEST_METHOD"] != "POST" or not 0 <= size <= most:
-            status, said = 422, timed(svc, way, Refuse(f"send a POST with at most {most // 1024 // 1024} MiB").body)
+        if environ["REQUEST_METHOD"] != "POST" or not 0 <= size <= most(way, operation):
+            status, said = 422, timed(svc, way, oversized(way, operation).body)
         else:
             raw = environ["wsgi.input"].read(size)
             status, said = answer(svc, way, operation, token if scheme == "Bearer" else "", raw)
