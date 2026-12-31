@@ -2,6 +2,7 @@
 
 import json
 from importlib.resources import files
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +10,7 @@ from omnigate.service import formats
 from testkit.steps import released
 
 scenario = pytest.mark.scenario
+ROOT = Path(__file__).parents[2]
 NAMES = [
     "answers", "caller", "command", "decision", "host", "host-answers", "host-call", "host-proof", "machine", "operator", "permit",
     "request", "settings", "worker-record",
@@ -187,3 +189,11 @@ def test_nothing_may_follow_a_name_or_a_digest(more):
         ("host-call", {"call": {}, "marks": {"newest": digest, "known": None}}, {"call": {}, "marks": {"newest": digest + more, "known": None}}),
     ):
         assert formats.problem(name, right) is None and "this has the wrong form" in (formats.problem(name, wrong) or ())
+
+
+def test_a_format_inside_another_one_is_just_as_strict():
+    rows = json.loads((ROOT / "examples/machine/answers.json").read_text())
+    answer = next(row["answer"] for row in rows if row["operation"] == "permit" and "permit" in row["answer"])
+    assert formats.problem("host-answers", {"permit": answer}) is None
+    answer["permit"]["body"]["job"] += "\n"
+    assert formats.problem("host-answers", {"permit": answer}) is not None

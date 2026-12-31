@@ -10,7 +10,8 @@ from functools import lru_cache
 from importlib.resources import files
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
-from referencing import Registry, Resource
+from referencing import Registry
+from referencing.jsonschema import DRAFT202012
 
 from .. import canonical
 
@@ -38,8 +39,12 @@ def load(name):
 
 
 def named(uri):
-    """One format may name another one, such as the permit inside an answer."""
-    return Resource.from_contents(load(uri.rpartition(":")[2]))
+    """One format may name another one, such as the permit inside an answer.
+
+    Its `$schema` is left out, because the library would then go on there with its own rules.
+    """
+    found = load(uri.rpartition(":")[2])
+    return DRAFT202012.create_resource({name: rule for name, rule in found.items() if name != "$schema"})
 
 
 @lru_cache(maxsize=None)

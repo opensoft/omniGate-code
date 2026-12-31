@@ -95,7 +95,7 @@ class Store:
 
     @contextmanager
     def pinned(self):
-        """All changes of one request or one step belong to one recovery.
+        """All that one request or one step reads and changes belongs to one recovery.
 
         What it read or asked before another recovery says nothing about the records after it.
         """
@@ -159,6 +159,10 @@ class Store:
         mark = self.mark
         if run["run"] != mark.run or run["recovery"] != mark.recovery or run["change"] <= (mark.change or 0):
             raise Restored
+        self.same(run)
+
+    def same(self, run):
+        """Another request may have noticed a restore first. Then the numbers agree, and the pin does not."""
         if getattr(self.mine, "recovery", None) not in (None, run["recovery"]):
             raise Restored
 
@@ -172,6 +176,7 @@ class Store:
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             run = conn.execute("SELECT * FROM run").fetchone()
             self.settle(run)
+            self.same(run)
             yield Rows(conn, run)
 
     def settle(self, run):

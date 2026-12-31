@@ -8,6 +8,7 @@ import pytest
 
 from omnigate.service import canonical
 from omnigate.service.api import WAYS, answer, server
+from omnigate.service.identity import ROLES
 from testkit.steps import running
 
 scenario = pytest.mark.scenario
@@ -22,6 +23,15 @@ def test_each_way_accepts_only_its_own_role(world):
                 status, said = w.ask(way, operation, {}, person)
                 if role != way and not (way == "caller" and role == "stranger"):
                     assert (status, said["class"]) == (403, "refused"), (way, role, operation)
+
+
+@pytest.mark.parametrize("way", sorted(set(ROLES) - set(WAYS)))
+def test_another_part_has_no_way_in(world, way, caplog):
+    """Its token is genuine, so the answer names what is wrong. Nothing fails."""
+    w = world()
+    status, said = w.ask(way, "status", {}, w.issuer.identity(way, f"test-{way}"))
+    assert (status, said["class"], said["reason"]) == (422, "refused", "no such operation")
+    assert not [r for r in caplog.records if r.exc_info]
 
 
 @pytest.mark.parametrize("token", ["", "x.y", None])
