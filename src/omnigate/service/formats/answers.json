@@ -18,20 +18,31 @@
   },
   "properties": {
     "approval.approval": {
-      "type": "object",
-      "required": ["approval", "current", "digest", "by", "requester", "deputies", "expires"],
-      "properties": {
-        "approval": {"$ref": "#/$defs/long"},
-        "current": {"type": "boolean"},
-        "digest": {"type": "string"},
-        "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/who"}},
-        "requester": {"$ref": "#/$defs/who"},
-        "deputies": {
-          "type": "array",
-          "items": {"type": "object", "required": ["name", "for"], "properties": {"name": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}}}
+      "anyOf": [
+        {
+          "description": "The job has no approval. Nothing else may stand in this answer, and no refusal means the same.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approval"],
+          "properties": {"approval": {"type": "null"}}
         },
-        "expires": {"$ref": "#/$defs/moment"}
-      }
+        {
+          "type": "object",
+          "required": ["approval", "current", "digest", "by", "requester", "deputies", "expires"],
+          "properties": {
+            "approval": {"$ref": "#/$defs/long"},
+            "current": {"type": "boolean"},
+            "digest": {"type": "string"},
+            "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/who"}},
+            "requester": {"$ref": "#/$defs/who"},
+            "deputies": {
+              "type": "array",
+              "items": {"type": "object", "required": ["name", "for"], "properties": {"name": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}}}
+            },
+            "expires": {"$ref": "#/$defs/moment"}
+          }
+        }
+      ]
     },
     "approval.claim": {"type": "object", "required": ["held"], "properties": {"held": {"type": "boolean"}}},
     "approval.claims": {

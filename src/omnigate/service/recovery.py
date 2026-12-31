@@ -73,9 +73,12 @@ def learn(tx, name):
 
 
 def learned(svc, message, answer):
-    """Work that the records have lost may have used this approval, so it is not a new one."""
+    """Work that the records have lost may have used this approval, so it is not a new one.
+
+    When the job has none now, a later one is new.
+    """
     with svc.store.change() as tx:
-        if answer:
+        if answer["approval"] is not None:
             tx.conn.execute(
                 "INSERT INTO approvals (approval, job, added) VALUES (%s, %s, 0) ON CONFLICT DO NOTHING",
                 [answer["approval"], message["job"]],

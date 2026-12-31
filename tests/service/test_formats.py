@@ -44,6 +44,14 @@ def test_no_format_lets_an_unknown_name_in(name):
     assert set(open_ones) <= {"request.properties.envelope.properties.issuer_principal_ref"}, open_ones
 
 
+@pytest.mark.parametrize("answer, usable", [
+    ({"approval": None}, True), ({}, False), ({"reason": "no approval for this job"}, False),
+    ({"approval": None, "current": True}, False), ({"approval": ""}, False), ({"approval": "a-1"}, False),
+], ids=str)
+def test_only_one_answer_says_that_a_job_has_no_approval(answer, usable):
+    assert (formats.problem("answers", {"approval.approval": answer}) is None) == usable
+
+
 def test_an_unknown_version_is_named(world):
     w = world()
     made = w.request()

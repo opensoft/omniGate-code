@@ -124,10 +124,9 @@ class Service:
                 self.behind[message["id"]] = max(self.behind.values(), default=0) + 1
                 continue
             except Refused as fault:
+                # It settles nothing, whatever the reason is, so the call is repeated.
                 log.info("%s refused %s: %s", part, call, fault)
-                if call != "approval":
-                    continue
-                said = {}  # the job has no approval now, so a later one is new
+                continue
             self.behind.pop(message["id"], None)
             HANDLERS[part, call](self, message, said)
 

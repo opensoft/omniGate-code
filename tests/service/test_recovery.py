@@ -678,6 +678,51 @@ def test_no_approval_is_new_before_the_old_one_is_known(world):
     assert w.submit(again | {"operation": "one-more"})[1]["new_approval"]
 
 
+def test_a_refused_question_does_not_make_a_used_approval_new(world):
+    """The approval service refuses for a reason of its own. That does not mean that the job has none."""
+    w = world()
+    job, _, _ = lost(w)
+    saved = w.backup()
+    w.decide("attempt", job=job, number=1, again=True, reason="lost")
+    w.approve(w.requests[job])
+    assert w.submit(w.requests[job] | {"operation": "the-second"})[1]["new_approval"]
+    w.health()
+    w.work()
+    w.holder(job).go(w.holder(job).take(job))
+    w.work(3)
+    starts = w.observer.starts[job]
+    w.parts.approval.always("approval", "refuse")
+    recover(w, saved)
+    w.work(2)
+    assert [(m["call"], m["key"]) for m in w.operator("look")[1]["unconfirmed"]] == [("approval", f"{job}:2")]
+    w.parts.approval.heal()
+    number = w.attempts(job)[-1]["number"]
+    assert w.decide("attempt", job=job, number=number, again=True, reason="once more")[0] == 200
+    again = w.requests[job] | {"operation": "the-same-approval"}
+    status, said = w.submit(again)
+    assert (status, said["class"]) == (503, "no effect, send again") and "at the recovery" in said["reason"]
+    w.work()
+    status, said = w.submit(again)
+    assert status == 200 and not said["new_approval"], said
+    w.health()
+    w.work(3)
+    assert w.attempts(job)[-1]["number"] == number and w.observer.starts[job] == starts
+
+
+def test_a_refused_question_is_asked_again_and_holds_no_other_job(world):
+    def waiting():
+        return [m["key"] for m in w.operator("look")[1]["unconfirmed"] if m["call"] == "approval"]
+
+    w = world()
+    w.job(), w.job()
+    w.parts.approval.fail("approval", "refuse")
+    w.operator("restored")
+    compare(w)
+    assert len(waiting()) == 1
+    w.work()
+    assert not waiting() and len(w.rows("SELECT * FROM approvals")) == 2
+
+
 @pytest.mark.parametrize("ended", [True, False])
 def test_a_later_journal_does_not_use_up_a_new_approval(world, ended):
     w = world()
@@ -711,6 +756,10 @@ def test_a_job_without_an_approval_waits_for_no_answer(world):
     recover(w)
     w.work()
     assert not w.operator("look")[1]["unconfirmed"] and not w.rows("SELECT * FROM approvals WHERE added = 0")
+    w.approve(w.requests[job])
+    number = w.attempts(job)[-1]["number"]
+    assert w.decide("attempt", job=job, number=number, again=True, reason="again")[0] == 200
+    assert w.submit(w.requests[job] | {"operation": "the-first-one-since"})[1]["new_approval"]
 
 
 def test_a_proof_after_the_check_still_confirms_a_stop(world):
