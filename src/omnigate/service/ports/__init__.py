@@ -73,8 +73,14 @@ class Approval(Part):
     role = "approval"
 
     def approval(self, job):
-        """The approval, the digest it covers, who gave it, who asked and who may stand in."""
-        return self.ask("approval", {"job": job})
+        """The approval, the digest it covers, who gave it, who asked and who may stand in.
+
+        Only the answer that there is none means that. A refusal can have any other reason.
+        """
+        found = self.ask("approval", {"job": job})
+        if found["approval"] is None:
+            raise Refused("no approval for this job")
+        return found
 
     def claims(self):
         """Every job on which this service holds the claim, with the scope and digest of it."""

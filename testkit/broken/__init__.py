@@ -245,7 +245,22 @@ def _():
 
 @broken("used-approval", "test_recovery.py::test_an_approval_that_lost_work_may_have_used_is_not_a_new_one[False]", "takes an approval from before a recovery for a new one")
 def _():
-    app.HANDLERS["approval", "approval"] = lambda svc, message, answer: recovery.learned(svc, message, {})
+    app.HANDLERS["approval", "approval"] = lambda svc, message, answer: recovery.learned(svc, message, {"approval": None})
+
+
+@broken("refused-question", "test_recovery.py::test_a_refused_question_does_not_make_a_used_approval_new", "takes every refusal for the answer that a job has no approval")
+def _():
+    real = ports.Approval.ask
+
+    def ask(self, call, body=None):
+        try:
+            return real(self, call, body)
+        except ports.Refused:
+            if call != "approval":
+                raise
+            return {"approval": None}
+
+    ports.Approval.ask = ask
 
 
 @broken("early-reader", "test_mark.py::test_nobody_acts_on_a_change_before_its_mark_has_moved", "acts on a change before its mark has moved")

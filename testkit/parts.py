@@ -31,7 +31,7 @@ class Part:
         self.faults = defaultdict(list)
 
     def fail(self, call, *how):
-        """The next calls fail in this order: silent, lost, twice, stranger, or seconds to wait."""
+        """The next calls fail in this order: silent, refuse, lost, twice, stranger, or seconds to wait."""
         self.faults[call] += how
 
     def always(self, call, how):
@@ -72,9 +72,7 @@ class Approval(Part):
         self.outcomes = {}
 
     def approval(self, body):
-        if body["job"] not in self.jobs:
-            raise No("no approval for this job")
-        return self.jobs[body["job"]]
+        return self.jobs.get(body["job"], {"approval": None})
 
     def claim(self, body):
         mine = self.held.setdefault(body["job"], body)
@@ -318,6 +316,8 @@ class Parts:
         if fault == "silent":
             return
         try:
+            if fault == "refuse":
+                raise No("too many questions, ask later")
             said, status = part.handle(call, body), 200
             if fault == "twice":
                 said = part.handle(call, body)
