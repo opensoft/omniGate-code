@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:order-answer",
+  "description": "PROVISIONAL. What omniSupervisor answers to every order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class", "time", "linux", "not_fit"],
+  "$defs": {
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "exact": {
+      "description": "To the millisecond.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "moment": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "words": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "linux": {
+      "description": "Names one start of Linux. It is another one after each start.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "by": {
+      "description": "What ended it. Only the first of these is an outcome of the command.",
+      "enum": [
+        "the command itself",
+        "the memory limit",
+        "its time to stop",
+        "an order",
+        "the end of Linux",
+        "an unfinished start",
+        "not known"
+      ]
+    },
+    "end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by"],
+      "properties": {
+        "by": {"$ref": "#/$defs/by"},
+        "exit": {
+          "description": "As the container engine names it. Missing when it names none.",
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "properties": {
+    "class": {
+      "description": "Done: the order was carried out. Refused: it was not, and no command began because of it. Failed: something went wrong on the way, and the other fields say what is known now.",
+      "enum": ["done", "refused", "failed"]
+    },
+    "reason": {"description": "For people. Missing when the order was done.", "$ref": "#/$defs/words"},
+    "time": {"description": "The time of Linux when the answer leaves.", "$ref": "#/$defs/exact"},
+    "linux": {"$ref": "#/$defs/linux"},
+    "not_fit": {
+      "description": "Why no work may start here now, as far as omniSupervisor can see. Empty when nothing speaks against it.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {"$ref": "#/$defs/words"}
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "number", "state", "command"],
+      "properties": {
+        "job": {"$ref": "#/$defs/long"},
+        "number": {"$ref": "#/$defs/number"},
+        "state": {
+          "description": "Not known: the list does not have it.",
+          "enum": ["not known", "preparing", "prepared", "started", "closed"]
+        },
+        "command": {
+          "description": "Ran only when the container engine shows it. May have run when only the list does.",
+          "enum": ["did not run", "may have run", "ran"]
+        },
+        "running": {
+          "description": "Whether its command still runs. Missing when the container engine does not say so.",
+          "type": "boolean"
+        },
+        "stop_at": {"$ref": "#/$defs/moment"},
+        "end": {"$ref": "#/$defs/end"},
+        "output": {
+          "description": "Only in the answer to look, after the command ended by itself: the text that it left, or why that cannot be used.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "content": {
+              "description": "Counted in Unicode code points.",
+              "type": "string",
+              "maxLength": 1000000
+            },
+            "unusable": {"$ref": "#/$defs/words"}
+          }
+        },
+        "log": {
+          "description": "Comes with the output: the digest of the bytes that the command wrote to its standard output and its standard error, in the order in which this machine read them.",
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      }
+    },
+    "slot": {
+      "description": "Only in the answers to look and empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["empty", "left"],
+      "properties": {
+        "empty": {
+          "description": "True only after a look that found nothing.",
+          "type": "boolean"
+        },
+        "left": {
+          "description": "What is or may be left there.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {"$ref": "#/$defs/words"}
+        }
+      }
+    }
+  }
+}

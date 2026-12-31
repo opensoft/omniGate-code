@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+messages = { path = "../messages" }
+serde_json.workspace = true
+
 [[bin]]
 name = "omnisupervisor"
 path = "src/main.rs"

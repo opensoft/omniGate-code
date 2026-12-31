@@ -1,4 +1,5 @@
-//! The published formats, read from the same files as omniGate's service.
+//! The published formats, read from the same files as omniGate's service, and those of the programs
+//! on the machine among themselves, in `machine/formats`.
 //!
 //! They use a small part of JSON Schema, and only that part is known here. A message is refused when
 //! its format has a rule that is not, so a new rule can never be passed over. A test notices it first.
@@ -11,27 +12,28 @@ use serde_json::{Map, Value};
 use crate::{moments, patterns};
 
 macro_rules! formats {
-    ($($name:ident $file:literal $about:literal)*) => {
+    ($($folder:literal: $($name:ident $file:literal $about:literal)*;)*) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum Format { $(#[doc = $about] $name),* }
+        pub enum Format { $($(#[doc = $about] $name),*),* }
 
         impl Format {
-            pub const ALL: &[Format] = &[$(Format::$name),*];
+            pub const ALL: &[Format] = &[$($(Format::$name),*),*];
 
             fn name(self) -> &'static str {
-                match self { $(Format::$name => $file),* }
+                match self { $($(Format::$name => $file),*),* }
             }
         }
 
-        static FILES: LazyLock<BTreeMap<&str, Value>> = LazyLock::new(|| BTreeMap::from([$((
+        static FILES: LazyLock<BTreeMap<&str, Value>> = LazyLock::new(|| BTreeMap::from([$($((
             $file,
-            serde_json::from_str(include_str!(concat!("../../../src/omnigate/service/formats/", $file, ".json")))
+            serde_json::from_str(include_str!(concat!($folder, $file, ".json")))
                 .expect("a format that was built in is JSON"),
-        )),*]));
+        )),*),*]));
     };
 }
 
 formats! {
+    "../../../src/omnigate/service/formats/":
     Permit "permit" "A signed permit"
     WorkerRecord "worker-record" "The signed copy of the worker record"
     HostProof "host-proof" "What a machine signs when it shows a permit"
@@ -39,7 +41,11 @@ formats! {
     Host "host" "The calls of a machine, one for each operation"
     HostAnswers "host-answers" "The answers to a machine, one for each operation"
     Machine "machine" "The set-up file of a machine"
-    Command "command" "A command file"
+    Command "command" "A command file";
+    "../../formats/":
+    Orders "orders" "What omniManager orders from omniSupervisor, one for each order"
+    OrderAnswer "order-answer" "What omniSupervisor answers"
+    SupervisorList "supervisor-list" "omniSupervisor's own list of attempts";
 }
 
 /// What does not fit, and where.

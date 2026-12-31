@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:supervisor-list",
+  "description": "PROVISIONAL. omniSupervisor's own list of attempts, as it lies on the disk. A damaged one counts as unreadable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "attempts", "digest"],
+  "$defs": {
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "moment": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "linux": {
+      "description": "Names one start of Linux. It is another one after each start.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "by": {
+      "description": "What ended it. Only the first of these is an outcome of the command.",
+      "enum": [
+        "the command itself",
+        "the memory limit",
+        "its time to stop",
+        "an order",
+        "the end of Linux",
+        "an unfinished start",
+        "not known"
+      ]
+    },
+    "end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by"],
+      "properties": {
+        "by": {"$ref": "#/$defs/by"},
+        "exit": {
+          "description": "As the container engine names it. Missing when it names none.",
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": {"const": "provisional.omnigate.supervisor-list.1"},
+    "digest": {"description": "Of the attempts below.", "type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["job", "number", "state", "begin"],
+        "properties": {
+          "job": {"$ref": "#/$defs/long"},
+          "number": {"$ref": "#/$defs/number"},
+          "state": {"enum": ["preparing", "prepared", "started", "closed"]},
+          "linux": {
+            "description": "The start of Linux in which it was prepared.",
+            "$ref": "#/$defs/linux"
+          },
+          "command": {
+            "description": "What was prepared. Missing once its container was removed.",
+            "$ref": "urn:omnigate:provisional:command"
+          },
+          "stop_at": {"$ref": "#/$defs/moment"},
+          "begin": {
+            "description": "No: the command did not begin. Ordered: it may have, because this line is written before the container starts. Seen: the container engine showed that it began.",
+            "enum": ["no", "ordered", "seen"]
+          },
+          "stopping": {
+            "description": "Written before omniSupervisor stops the container.",
+            "$ref": "#/$defs/by"
+          },
+          "end": {"$ref": "#/$defs/end"}
+        }
+      }
+    }
+  }
+}

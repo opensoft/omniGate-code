@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omnigate:provisional:orders",
+  "description": "PROVISIONAL. What omniManager orders from omniSupervisor, one property for each order. omniKeeper reads only the name and passes the content on unchanged.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "maxProperties": 1,
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$"},
+    "long": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"},
+    "moment": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "number"],
+      "properties": {"job": {"$ref": "#/$defs/long"}, "number": {"$ref": "#/$defs/number"}}
+    }
+  },
+  "properties": {
+    "prepare": {
+      "description": "Make the sandbox ready. What is left of an earlier preparation of this attempt is removed first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt", "command", "inputs"],
+      "properties": {
+        "attempt": {"$ref": "#/$defs/attempt"},
+        "command": {
+          "description": "The whole command file.",
+          "$ref": "urn:omnigate:provisional:command"
+        },
+        "inputs": {
+          "description": "The text of each input. The names are those in the command file.",
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {"type": "string", "maxLength": 1000000}
+        }
+      }
+    },
+    "start": {
+      "description": "Let the command begin. At most one such order counts for each attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt", "start_by", "stop_at"],
+      "properties": {
+        "attempt": {"$ref": "#/$defs/attempt"},
+        "start_by": {
+          "description": "The start deadline. After it nothing starts.",
+          "$ref": "#/$defs/moment"
+        },
+        "stop_at": {
+          "description": "omniSupervisor stops the command at this time by itself.",
+          "$ref": "#/$defs/moment"
+        }
+      }
+    },
+    "extend": {
+      "description": "Move the time to stop to a later one. No order changes any other limit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt", "stop_at"],
+      "properties": {"attempt": {"$ref": "#/$defs/attempt"}, "stop_at": {"$ref": "#/$defs/moment"}}
+    },
+    "look": {
+      "description": "Say what is there. Without an attempt, the answer is about the slot and the machine only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {"attempt": {"$ref": "#/$defs/attempt"}}
+    },
+    "stop": {
+      "description": "Close the attempt for good, whether it is known or not, and stop its command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt"],
+      "properties": {"attempt": {"$ref": "#/$defs/attempt"}}
+    },
+    "empty": {
+      "description": "Close the attempt for good, whether it is known or not, and remove everything of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt"],
+      "properties": {"attempt": {"$ref": "#/$defs/attempt"}}
+    }
+  }
+}

@@ -34,6 +34,11 @@ pub fn seconds(moment: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", left / 3600, left / 60 % 60, left % 60)
 }
 
+/// The text to the millisecond.
+pub fn exact(moment: i64) -> String {
+    format!("{}.{:03}Z", seconds(moment).trim_end_matches('Z'), moment.rem_euclid(1000))
+}
+
 fn days_in(year: i64, month: i64) -> i64 {
     match month {
         2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
@@ -78,6 +83,13 @@ mod tests {
             ("9999-12-31T23:59:59.999Z", 253_402_300_799_999),
         ] {
             assert_eq!(read(text), Some(number), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_exact_text_keeps_every_millisecond() {
+        for text in ["1969-12-31T23:59:59.999Z", "2026-01-05T10:00:05.000Z", "2026-01-05T10:00:05.007Z"] {
+            assert_eq!(exact(read(text).unwrap()), text);
         }
     }
 
