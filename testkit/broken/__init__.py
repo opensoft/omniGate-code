@@ -294,3 +294,16 @@ def _():
     def pinned(self):
         yield
     store.Store.pinned = pinned
+
+
+@broken("late-look", "test_contact.py::test_a_restore_before_the_last_look_lets_no_input_leave[another request]", "lets input leave when another request noticed a restore first")
+def _():
+    real = store.Store.read
+
+    @contextmanager
+    def read(self):
+        pin, self.mine.recovery = getattr(self.mine, "recovery", None), None
+        with real(self) as rows:
+            self.mine.recovery = pin
+            yield rows
+    store.Store.read = read
