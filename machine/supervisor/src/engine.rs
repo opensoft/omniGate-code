@@ -112,6 +112,9 @@ pub trait Host: Sync {
     /// Looks again at what may have changed. This comes about once a second.
     fn check(&self) {}
 
+    /// Tries what has to be tried once after each start of Linux. This may take long.
+    fn try_once(&self) {}
+
     /// What speaks against any work on this machine, such as a Windows folder.
     fn not_fit(&self) -> Vec<String>;
 }

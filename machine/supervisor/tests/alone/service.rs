@@ -10,16 +10,17 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use messages::{canonical, moments};
-use serde_json::Value;
+use serde_json::{Value, json};
 use supervisor::door;
 use supervisor::engine::{Host, Shown};
 use supervisor::life::{Life, sign};
 use supervisor::service::{self, Machine, Places};
+use supervisor::windows::Windows;
 
-use crate::daemon::{self, ACCOUNT, Daemon};
+use crate::daemon::{ACCOUNT, Daemon};
 use crate::files::Folder;
 use crate::world::*;
 
@@ -193,6 +194,10 @@ fn linux_is_told_to_start_it_again_and_again() {
     assert_eq!(service::SILENT, Duration::from_secs(30));
 }
 
+fn windows(daemon: &Daemon) -> Windows {
+    Windows::new(daemon.folder.0.clone(), Duration::from_millis(500))
+}
+
 fn places(base: &Path) -> Places {
     Places {
         root: base.join("root"),
@@ -212,7 +217,7 @@ fn a_limit_that_is_not_there_makes_the_machine_unfit_until_it_is_set() {
     let tool = daemon.path("programs/systemctl");
     fs::write(&tool, format!("#!/bin/sh\necho >> {}\n", daemon.path("asked").display())).unwrap();
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
-    let machine = Machine::new(daemon.real().linux, daemon.path("outputs")).unwrap();
+    let machine = Machine::new(daemon.real().linux, daemon.path("outputs"), windows(&daemon)).unwrap();
     let asked = || fs::read_to_string(daemon.path("asked")).unwrap_or_default().lines().count();
     let unfit = || machine.not_fit().iter().any(|why| why.contains("pids.max"));
     machine.check();
@@ -245,47 +250,151 @@ fn begin(base: &Path) -> Child {
     program.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
 }
 
+/// A program that says what Linux inside Windows says when Windows programs are switched off.
+pub const REFUSES: &str =
+    "#!/bin/sh\necho '<3>WSL (786 - ) ERROR: UtilAcceptVsock:281: accept4 failed 110' >&2; exit 1\n";
+
+/// The answer once the service gives one.
+fn ask(base: &Path, order: &Value) -> Value {
+    let mut answer = Value::Null;
+    soon("an answer", || {
+        let raw = door::give(&base.join("door"), &canonical::write(order).unwrap());
+        answer = raw.ok().and_then(|raw| canonical::read(&raw).ok()).unwrap_or_default();
+        answer.is_object()
+    });
+    answer
+}
+
 #[test]
 fn ten_ends_by_force_leave_the_command_running_and_start_it_once() {
     let daemon = Daemon::new("force");
     daemon.is().work = Some(|_| None);
     let (base, of) = (daemon.folder.0.clone(), job(1));
-    places(&base).list().set_up().unwrap();
-    let door = base.join("door");
+    fs::write(base.join("given.exe"), REFUSES).unwrap();
+    places(&base).set_up(&base.join("given.exe")).unwrap();
+    assert!(places(&base).set_up(&base.join("given.exe")).is_err(), "a machine gets one list, once");
     let mut service = begin(&base);
-    let ask = |order: &Value| {
-        let mut answer = Value::Null;
-        soon("an answer", || {
-            answer = door::give(&door, &canonical::write(order).unwrap())
-                .ok()
-                .and_then(|raw| canonical::read(&raw).ok())
-                .unwrap_or_default();
-            answer.is_object()
-        });
-        answer
-    };
-    // This version says of every machine that nobody has looked for Windows. So the attempt is put
-    // into the list and into the slot as an earlier omniSupervisor would have done it.
-    assert_eq!(ask(&prepare(&of))["class"], "refused");
-    service.kill().unwrap();
-    service.wait().unwrap();
-    daemon::under_way(&daemon, &places(&base));
+    soon("a machine that is fit", || ask(&base, &look(&of))["not_fit"].as_array().unwrap().is_empty());
+    assert_eq!(ask(&base, &prepare(&of))["class"], "done");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
+    let times = json!({"start_by": moments::seconds(now + 60_000), "stop_at": moments::seconds(now + 600_000)});
+    let answer = ask(&base, &named("start", &of, times));
+    assert_eq!(answer["class"], "done", "{answer}");
     for round in 0..10 {
-        let mut service = begin(&base);
-        let answer = ask(&look(&of));
-        assert_eq!(answer["attempt"]["running"], true, "round {round}: {answer}");
         service.kill().unwrap();
         service.wait().unwrap();
+        service = begin(&base);
+        let answer = ask(&base, &look(&of));
+        assert_eq!(answer["attempt"]["running"], true, "round {round}: {answer}");
     }
-    let mut service = begin(&base);
     let record = base.join("attempts/1-job-1/used");
-    soon("a line in the record", || fs::read_to_string(&record).is_ok_and(|text| text.lines().count() > 2));
-    let answer = ask(&look(&of));
+    let lines = || fs::read_to_string(&record).unwrap_or_default().lines().count();
+    let before = lines();
+    soon("another line in the record", || lines() > before);
+    let answer = ask(&base, &look(&of));
     assert_eq!(answer["attempt"]["used"]["highest"]["memory"], 8192, "{answer}");
-    let answer = ask(&stop(&of));
+    let answer = ask(&base, &stop(&of));
     assert_eq!((&answer["class"], &answer["attempt"]["end"]["by"]), (&"done".into(), &"an order".into()), "{answer}");
     service.kill().unwrap();
     service.wait().unwrap();
     let is = daemon.is();
     assert_eq!((is.starts, is.runs), (1, 1));
+}
+
+#[test]
+fn only_the_known_refusal_shows_that_windows_programs_are_off() {
+    let daemon = Daemon::new("windows");
+    let (given, count) = (daemon.path("given.exe"), daemon.path("count"));
+    let machine = |given: &str| {
+        fs::write(daemon.path("given.exe"), given).unwrap();
+        let _ = fs::remove_file(daemon.path("refused"));
+        windows(&daemon).set_up(&daemon.path("given.exe")).unwrap();
+        Machine::new(daemon.real().linux, daemon.path("outputs"), windows(&daemon)).unwrap()
+    };
+    let text = "<3>WSL (786 - ) ERROR: UtilAcceptVsock:281: accept4 failed 110";
+    let cases = [
+        (REFUSES.to_owned(), None),
+        (REFUSES.replace("786", "9").replace(":281:", ":300:"), None),
+        ("#!/bin/sh\necho hello".to_owned(), Some("can start")),
+        ("#!/bin/sh\nexit 0".to_owned(), Some("can start")),
+        (format!("#!/bin/sh\necho hello; echo '{text}' >&2; exit 1"), Some("can start")),
+        (format!("#!/bin/sh\necho '{text}' >&2; exit 0"), Some("can start")),
+        (format!("#!/bin/sh\necho '{text}' >&2; exit 2"), Some("shows nothing")),
+        (
+            "#!/bin/sh\necho 'ERROR: UtilAcceptVsock:281: accept4 failed 22' >&2; exit 1".to_owned(),
+            Some("shows nothing"),
+        ),
+        ("#!/bin/sh\necho 'cannot execute binary file' >&2; exit 126".to_owned(), Some("shows nothing")),
+        ("#!/bin/sh\nexec sleep 30".to_owned(), Some("did not end")),
+        ("MZ no program".to_owned(), Some("shows nothing")),
+    ];
+    for (given, why) in cases {
+        let machine = machine(&given);
+        assert!(machine.not_fit().iter().any(|found| found.contains("nobody has tried")));
+        let before = Instant::now();
+        machine.try_once();
+        assert!(before.elapsed() < Duration::from_secs(5), "it does not wait for ever");
+        let found = machine.not_fit().join(", ");
+        assert!(why.map_or(found.is_empty(), |why| found.contains(why)), "{given}: {found}");
+        // The next omniSupervisor in the same Linux finds the same.
+        let machine = Machine::new(daemon.real().linux, daemon.path("outputs"), windows(&daemon)).unwrap();
+        machine.try_once();
+        assert_eq!(machine.not_fit().join(", "), found, "{given}");
+    }
+    let life = Life::default();
+    let part = life.part("the try");
+    machine(&REFUSES.replace("echo", "sleep 0.3; echo")).try_once();
+    assert!(life.most_silent().unwrap().1 < Duration::from_millis(200), "it gives a sign while it waits");
+    drop(part);
+    // The file is missing, was changed, or nobody knows its digest.
+    let harmless = daemon.path("harmless.exe");
+    let harm: [&dyn Fn(); 3] =
+        [&|| fs::remove_file(&harmless).unwrap(), &|| fs::write(&harmless, format!("{REFUSES}#")).unwrap(), &|| {
+            fs::remove_file(daemon.path("harmless.sha256")).unwrap()
+        }];
+    for harm in harm {
+        let machine = machine(REFUSES);
+        harm();
+        machine.try_once();
+        assert!(machine.not_fit().join(", ").contains("shows nothing"));
+    }
+    // Once for each start of Linux, whatever omniSupervisor goes through.
+    let counts = REFUSES.replace("echo '", &format!("echo >> {}; echo '", count.display()));
+    machine(&counts).try_once();
+    let again = || {
+        let machine = Machine::new(daemon.real().linux, daemon.path("outputs"), windows(&daemon)).unwrap();
+        machine.try_once();
+        assert_eq!(machine.not_fit(), Vec::<String>::new());
+        fs::read_to_string(&count).unwrap().lines().count()
+    };
+    assert_eq!((again(), again()), (1, 1));
+    fs::write(daemon.path("root/proc/sys/kernel/random/boot_id"), "another\n").unwrap();
+    assert_eq!((again(), again()), (2, 2));
+    assert!(given.exists());
+}
+
+#[test]
+fn a_folder_of_windows_is_noticed_as_long_as_it_is_there() {
+    let daemon = Daemon::new("folder");
+    let mounts = daemon.path("root/proc/self/mountinfo");
+    let before = fs::read_to_string(&mounts).unwrap();
+    let machine = Machine::new(daemon.real().linux, daemon.path("outputs"), windows(&daemon)).unwrap();
+    let folder = || {
+        machine.check();
+        machine.not_fit().iter().any(|why| why.contains("/mnt/c") || why.contains("nobody here knows"))
+    };
+    assert!(!folder());
+    let lines = ["9p", "drvfs", "virtiofs", "cifs", "ntfs3"]
+        .map(|kind| format!("131 82 0:69 / /mnt/c ro,noatime - {kind} C: rw"));
+    for line in lines.into_iter().chain(["nobody knows this".to_owned()]) {
+        fs::write(&mounts, format!("{before}{line}\n")).unwrap();
+        assert!(folder(), "{line}");
+        fs::write(&mounts, &before).unwrap();
+        assert!(!folder());
+    }
+    // The drivers for graphics come in as a folder too, when only the drives are switched off.
+    let drivers = "79 82 0:36 / /usr/lib/wsl/drivers ro,nosuid - 9p drivers ro,aname=drivers\n";
+    fs::write(&mounts, format!("{before}{drivers}")).unwrap();
+    machine.check();
+    assert!(machine.not_fit().join(", ").contains("/usr/lib/wsl/drivers"));
 }

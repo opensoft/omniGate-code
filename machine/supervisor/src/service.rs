@@ -18,6 +18,7 @@ use crate::list::{Disk, File};
 use crate::orders::Supervisor;
 use crate::real::Real;
 use crate::slot::Slot;
+use crate::windows::Windows;
 
 /// A part that is silent for this long is stuck.
 pub const SILENT: Duration = Duration::from_secs(30);
@@ -61,6 +62,10 @@ impl Places {
         Linux { root, account: self.account, programs, patience: Duration::from_secs(5) }
     }
 
+    fn windows(&self) -> Windows {
+        Windows::new(self.base.clone(), Duration::from_secs(60))
+    }
+
     fn slot(&self) -> Result<Slot, Fault> {
         let waiting = env::current_exe().map_err(|fault| format!("this program does not find itself: {fault}"))?;
         Ok(Slot { attempts: self.base.join("attempts"), outputs: self.base.join("outputs"), waiting })
@@ -70,16 +75,17 @@ impl Places {
     pub fn program(&self) -> Result<Supervisor<Real, Machine, File>, Fault> {
         let slot = self.slot()?;
         slot.set_up()?;
-        let machine = Machine::new(self.linux(), slot.outputs.clone())?;
+        let machine = Machine::new(self.linux(), slot.outputs.clone(), self.windows())?;
         machine.check();
         let docker = Docker { socket: self.engine.clone(), patience: Duration::from_secs(8) };
         Ok(Supervisor::new(Real { docker, linux: self.linux(), slot }, machine, self.list()))
     }
 
-    /// Once for each machine: the folders and an empty list. A machine that lost its list must not
-    /// get a new one by itself, because that would allow a second start.
-    pub fn set_up(&self) -> Result<(), Fault> {
+    /// Once for each machine: the folders, a harmless Windows program and an empty list. A machine that
+    /// lost its list must not get a new one by itself, because that would allow a second start.
+    pub fn set_up(&self, harmless: &Path) -> Result<(), Fault> {
         self.slot()?.set_up()?;
+        self.windows().set_up(harmless)?;
         self.list().set_up().map_err(|fault| format!("the list of attempts cannot be made: {fault}"))
     }
 }
@@ -90,18 +96,21 @@ pub struct Machine {
     outputs: PathBuf,
     name: String,
     limits: Mutex<Limits>,
+    windows: Windows,
 }
 
 #[derive(Default)]
 struct Limits {
     trouble: Option<String>,
     set: Option<Instant>,
+    /// A folder of Windows that is there now.
+    folder: Option<String>,
 }
 
 impl Machine {
-    pub fn new(linux: Linux, outputs: PathBuf) -> Result<Self, Fault> {
+    pub fn new(linux: Linux, outputs: PathBuf, windows: Windows) -> Result<Self, Fault> {
         let name = linux.start()?;
-        Ok(Machine { linux, outputs, name, limits: Mutex::default() })
+        Ok(Machine { linux, outputs, name, limits: Mutex::default(), windows })
     }
 
     fn limits(&self) -> MutexGuard<'_, Limits> {
@@ -127,12 +136,18 @@ impl Host for Machine {
             trouble = self.linux.set(&self.outputs).err();
             self.limits().set = Some(Instant::now());
         }
-        self.limits().trouble = trouble;
+        let folder = self.linux.windows_folder().unwrap_or_else(Some);
+        let mut limits = self.limits();
+        (limits.trouble, limits.folder) = (trouble, folder);
+    }
+
+    fn try_once(&self) {
+        self.windows.look(&self.name);
     }
 
     fn not_fit(&self) -> Vec<String> {
-        let nobody = "nobody has looked for Windows folders and programs yet".to_owned();
-        self.limits().trouble.iter().cloned().chain([nobody]).collect()
+        let limits = self.limits();
+        [limits.trouble.clone(), limits.folder.clone(), self.windows.problem()].into_iter().flatten().collect()
     }
 }
 
@@ -163,6 +178,10 @@ pub fn run<E: Engine, H: Host + Sync, D: Disk + Send>(
                 sign();
                 thread::sleep(program.measure());
             }
+        });
+        scope.spawn(move || {
+            let _part = program.life.part("the try to start a Windows program");
+            program.try_once();
         });
         {
             // Before the first order, whatever ran on has to be known.

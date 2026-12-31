@@ -233,6 +233,11 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         self.kept().trouble = trouble;
     }
 
+    /// Tries what has to be tried once after each start of Linux.
+    pub fn try_once(&self) {
+        self.host.try_once();
+    }
+
     /// Measures each command that runs, and stops it at its time. This never asks the container engine
     /// and waits for nothing else, so it comes in time whatever happens there. It gives the time until
     /// it has to come again.

@@ -1,10 +1,13 @@
 //! omniSupervisor.
 //!
-//!   omnisupervisor set-up --account NUMBER   once for each machine
-//!   omnisupervisor serve --account NUMBER    the system service
-//!   omnisupervisor give                      one order from the standard input to that service
-//!   omnisupervisor wait PROGRAM ...          in the container, before the command
+//!   omnisupervisor set-up --account NUMBER --harmless FILE   once for each machine
+//!   omnisupervisor serve --account NUMBER   the system service
+//!   omnisupervisor give                     one order from the standard input to that service
+//!   omnisupervisor wait PROGRAM ...         in the container, before the command
 //!   omnisupervisor --version
+//!
+//! FILE is a Windows program that only prints a line. omniSupervisor tries it after each start of
+//! Linux, and it has to be refused.
 
 use std::env;
 use std::ffi::OsString;
@@ -29,10 +32,14 @@ fn main() -> ExitCode {
         }
         ["wait", _, ..] => return wait(Command::new(&words[1]).args(&words[2..])),
         ["give"] => give(),
-        ["set-up", "--account", number] => account(number).and_then(|number| Places::usual(number).set_up()),
+        ["set-up", "--account", number, "--harmless", _] => {
+            account(number).and_then(|number| Places::usual(number).set_up(words[4].as_ref()))
+        }
         ["serve", "--account", number] => account(number).and_then(serve),
         _ => {
-            eprintln!("omniSupervisor knows: set-up --account NUMBER, serve --account NUMBER, give, --version");
+            eprintln!(
+                "omniSupervisor knows: set-up --account NUMBER --harmless FILE, serve --account NUMBER, give, --version"
+            );
             return ExitCode::from(2);
         }
     };

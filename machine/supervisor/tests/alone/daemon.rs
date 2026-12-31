@@ -7,20 +7,16 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use messages::{canonical, moments};
 use serde_json::{Value, json};
 use supervisor::docker::Docker;
 use supervisor::engine::Host;
 use supervisor::linux::Linux;
-use supervisor::orders::Supervisor;
 use supervisor::real::Real;
-use supervisor::service::Places;
 use supervisor::slot::Slot;
 
 use crate::files::Folder;
-use crate::world::{job, named, prepare};
 
 pub const ID: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 pub const ACCOUNT: u32 = 1500;
@@ -283,33 +279,5 @@ fn lives(is: &Arc<Mutex<State>>, base: &Path) {
             fs::write(group(base).join("cgroup.events"), "populated 0\nfrozen 0\n").unwrap();
             return;
         }
-    }
-}
-
-/// Prepares and starts an attempt in the places of a service that does not run, with the real clock.
-pub fn under_way(daemon: &Daemon, places: &Places) {
-    let program = Supervisor::new(daemon.real(), Now, places.list());
-    let order = |order: Value| canonical::read(&program.carry_out(&canonical::write(&order).unwrap())).unwrap();
-    let now = Now.now();
-    let answer = order(prepare(&job(1)));
-    assert_eq!(answer["class"], "done", "{answer}");
-    let times = json!({"start_by": moments::seconds(now + 60_000), "stop_at": moments::seconds(now + 600_000)});
-    let answer = order(named("start", &job(1), times));
-    assert_eq!(answer["class"], "done", "{answer}");
-}
-
-struct Now;
-
-impl Host for Now {
-    fn now(&self) -> i64 {
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
-    }
-
-    fn linux(&self) -> String {
-        "boot-684".to_owned()
-    }
-
-    fn not_fit(&self) -> Vec<String> {
-        vec![]
     }
 }

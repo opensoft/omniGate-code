@@ -14,6 +14,7 @@ use crate::engine::Fault;
 use crate::life::sign;
 use crate::sandbox::{self, GATE_AT, INPUT_AT, OUTPUT_AT};
 use crate::used::Found;
+use crate::windows::FOLDERS;
 
 pub struct Linux {
     /// `/`, or a made-up one in a test.
@@ -255,6 +256,19 @@ impl Linux {
             }
         }
         None
+    }
+
+    /// The first folder of Windows that Linux has.
+    pub fn windows_folder(&self) -> Result<Option<String>, Fault> {
+        let mounts = self.read(&self.root.join("proc/self/mountinfo"))?;
+        for line in mounts.lines() {
+            match Place::read(line) {
+                Some(place) if !FOLDERS.contains(&place.kind) => {}
+                Some(place) => return Ok(Some(format!("Linux has a folder of Windows at {}", place.at))),
+                None => return Ok(Some("Linux describes a folder in a way that nobody here knows".to_owned())),
+            }
+        }
+        Ok(None)
     }
 
     /// Whether the folder for outputs is the file system of its own that limits them.
