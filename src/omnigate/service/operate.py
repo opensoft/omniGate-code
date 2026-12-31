@@ -114,6 +114,10 @@ def look(svc, who, said):
             "endings": rows.all(
                 "SELECT job, number, machine, state, closed, ending FROM attempts WHERE ending IS NOT NULL ORDER BY placed DESC LIMIT 100"
             ),
+            "failed": rows.all(
+                "SELECT job, number, machine, at, state, body->>'failed' AS why FROM results "
+                "WHERE body->>'failed' IS NOT NULL ORDER BY id DESC LIMIT 100"
+            ),
             "refused_choices": rows.all(
                 "SELECT p.job, p.number, c.choice, c.reason, c.counted, c.at FROM choices c JOIN permits p USING (permit) "
                 "WHERE NOT c.accepted ORDER BY c.at"

@@ -172,6 +172,7 @@ CREATE TABLE listed (
     lost text NOT NULL,                         -- the whole attempt, or the steps that it lost
     proof text CHECK (proof IN ('ended', 'never started', 'checked')),
     out boolean NOT NULL DEFAULT true,          -- the factory still shows a sign-out
+    may_have_started boolean NOT NULL DEFAULT false,    -- the machine's journal shows a start
     ending jsonb,
     PRIMARY KEY (job, number, machine),
     FOREIGN KEY (job, under) REFERENCES attempts ON UPDATE CASCADE  -- a rebuilt attempt may get a higher number

@@ -148,13 +148,20 @@ def checked_since(rows, attempt):
     )
 
 
+def contradicts(proof):
+    """It says that the work never started, and also what its command did."""
+    return bool(proof) and proof["what"] == "never started" and (
+        proof.get("command", "did not run") != "did not run" or "ended_by" in proof or "used" in proof
+    )
+
+
 def genuine(proof):
     """What a machine's proof shows: how the work is over and whether nothing remains.
 
     None while the machine has not closed the attempt in its journal, because the input may
-    still arrive and start the work then.
+    still arrive and start the work then. None also when the proof contradicts itself.
     """
-    if not proof or not proof["journal_closed"]:
+    if not proof or not proof["journal_closed"] or contradicts(proof):
         return None
     if proof["what"] == "never started" and proof.get("input_received") is False:
         return "never started", True
@@ -178,6 +185,17 @@ def told_of(proof):
     return {name: proof[name] for name in ("ended_by", "command", "used") if name in proof} or None
 
 
+def denied(attempt, lost):
+    """Why a proof that the work never started cannot be true, as far as anything here shows."""
+    if attempt and attempt["allowed"]:
+        return "the service had said to go on with the start"
+    if attempt and attempt["started"]:
+        return "the machine reported a start before"
+    if lost and lost["may_have_started"]:
+        return "the machine's journal shows a start that the database has lost"
+    return None
+
+
 def prove(svc, tx, machine, job, number, proof):
     """Use a machine's own proof for this number on this machine, and for nothing else.
 
@@ -188,16 +206,18 @@ def prove(svc, tx, machine, job, number, proof):
     lost = listed_of(tx, job, number, machine)
     if shown is None:
         tx.event("no proof", machine, job, number, machine, proof=proof)
+        if attempt and contradicts(proof):
+            hold(svc, tx, attempt, "the machine says that the work never started, and also what its command did")
         return "no"
     keep_for_comparison(tx, machine, job, number, proof)
     if attempt is None and lost is None:
         tx.event("proof for an unknown attempt", machine, job, number, machine, proof=proof)
         return "later" if uncompared(tx, machine) else "no"
     how, clean = shown
-    if how == "never started" and attempt and (attempt["started"] or attempt["allowed"]):
-        why = "the machine reported a start before" if attempt["started"] else "the service had said to go on with the start"
+    why = how == "never started" and denied(attempt, lost)
+    if why:
         tx.event("no proof", machine, job, number, machine, proof=proof, why=why)
-        if attempt["allowed"]:
+        if attempt:
             hold(svc, tx, attempt, "the machine says that the work never started, but the start was allowed, so it may have started")
         return "no"
     ending = told_of(proof)

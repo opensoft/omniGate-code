@@ -56,13 +56,22 @@ class Settings:
         return [row["profile"] for row in self.profiles if skill in row["skills"]]
 
 
+def offered(mode):
+    """This version has two test modes and no other one."""
+    if mode not in MODES:
+        raise NotStarted("mode", f"this version starts only as {' or '.join(map(repr, MODES))}. It does not offer {mode!r}")
+
+
+def real_clock(mode, real):
+    if mode == COMBINATION and not real:
+        raise NotStarted("parts.clock", "a combination test uses the real clock, because a real machine does")
+
+
 def load(given):
     """Check the settings as a whole before anything else happens."""
     if not isinstance(given, dict):
         raise NotStarted("settings", "they are not a JSON object")
-    if given.get("mode") not in MODES:
-        offered = " or ".join(map(repr, MODES))
-        raise NotStarted("mode", f"this version starts only as {offered}. It does not offer {given.get('mode')!r}")
+    offered(given.get("mode"))
     supplied = sorted(KEYS & given.keys())
     if supplied:
         raise NotStarted(supplied[0], "the service makes its own signing key and takes none")
@@ -76,8 +85,7 @@ def load(given):
     for name, (least, what) in LEAST.items():
         if limits[name] < least:
             raise NotStarted(f"limits.{name}", f"at least {least} are needed for {what}")
-    if given["mode"] == COMBINATION and "clock" in given["parts"]:
-        raise NotStarted("parts.clock", "a combination test uses the real clock, because a real machine does")
+    real_clock(given["mode"], "clock" not in given["parts"])
     names = [row["machine"] for row in given["machines"]]
     if len(set(names)) != len(names):
         raise NotStarted("machines", "one machine is named twice")

@@ -344,6 +344,16 @@ def _():
     closing.counted = lambda how: {"proof": True}
 
 
+@broken("any-denial", "test_closing.py::test_a_proof_that_contradicts_itself_closes_nothing[released-more0]", "believes a machine that contradicts itself")
+def _():
+    closing.contradicts = lambda proof: False
+
+
+@broken("forgotten-start", "test_last_word.py::test_a_denied_start_of_an_attempt_that_was_lost_completely", "forgets a start that only a journal shows")
+def _():
+    recovery.STARTED = set()
+
+
 @broken("other-order", "test_examples.py::test_the_service_itself_makes_the_same_bytes", "writes the names in a message in another order")
 def _():
     real = canonical.write

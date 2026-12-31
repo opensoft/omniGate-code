@@ -7,6 +7,8 @@ from testkit.crash import Points, Stopped
 from testkit.machine import Lost
 from testkit.steps import placed, released, running, signed_out
 
+from .test_recovery import compare, confirm, recover
+
 scenario = pytest.mark.scenario
 
 
@@ -225,3 +227,139 @@ def test_the_records_keep_what_was_allowed(world):
         with pytest.raises(psycopg.errors.IntegrityConstraintViolation), w.service.store.change() as tx:
             tx.conn.execute(f"UPDATE attempts SET {change} WHERE job = %s", [job])
     assert machine and entry
+
+
+def deny(machine, job, **more):
+    return machine.call("ended", {"attempt": {"job": job, "number": 1}, "proof": machine.never() | more})[1]
+
+
+@pytest.mark.parametrize("lost", ["the last word", "the last word and the start"])
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_denied_start_does_not_count_after_the_last_word_was_lost(world, lost, stopped):
+    w = world()
+    job, machine, entry = released(w)
+    saved = w.backup()
+    assert machine.start(entry)
+    if lost == "the last word and the start":
+        machine.report_start(entry)
+    recover(w, saved)
+    if stopped:
+        w.stop(job)
+    said = deny(machine, job)
+    assert (said["proof"], said["later"]) == (False, False)
+    w.work(2)
+    row = attempt(w, job)
+    assert (row["state"], row["proof"], freed(w, job)) == ("held", None, 0)
+    shown = w.decide("show", job=job)[1]
+    assert [a["may_have_started"] for a in shown["attempts"]] == [True]
+    assert [a["may_have_started"] for a in shown["listed"]] == [True]
+    # What really happened still counts.
+    assert machine.report_end(entry)["proof"] is True and freed(w, job) == 1
+
+
+@pytest.mark.parametrize("sent", ["before its journal", "with its journal", "after its journal"])
+def test_a_denied_start_before_the_comparison(world, sent):
+    """The proof counts as before a recovery. The comparison then finds the start in the journal."""
+    w = world()
+    job, machine, entry = released(w)
+    saved = w.backup()
+    assert machine.start(entry)
+    w.restore(saved)
+    if sent == "before its journal":
+        deny(machine, job)
+    if sent == "with its journal":
+        entry["proof"] = machine.never()
+    machine.health()
+    machine.send_journal()
+    if sent == "after its journal":
+        deny(machine, job)
+    compare(w, *(name for name in w.machines if name != machine.name))
+    assert confirm(w)[0] == 200
+    assert w.decide("go_on", job=job)[0] == 200
+    w.health()
+    w.work(3)
+    open_ones = [a for a in w.attempts(job) if a["state"] != "closed"]
+    assert [(a["state"], a["lists"]) for a in open_ones] == [("held", True)] and w.observer.starts[job] == 1
+    assert [(p["number"], p["machine"]) for p in w.places()] == [(1, machine.name)], "its place is not free"
+    shown = w.decide("show", job=job)[1]
+    assert [(a["number"], a["may_have_started"]) for a in shown["listed"]] == [(1, True)]
+    assert shown["attempts"][0]["may_have_started"] is True
+
+
+def test_a_denied_start_of_an_attempt_that_was_lost_completely(world):
+    w = world()
+    w.operator("freeze")
+    job = w.job()
+    w.operator("unfreeze")
+    saved = w.backup()
+    w.work()
+    machine = w.holder(job)
+    entry = machine.take()
+    machine.redeem(entry)
+    w.work()
+    machine.redeem(entry)
+    assert machine.start(entry)
+    recover(w, saved)
+    assert deny(machine, job)["proof"] is False
+    assert [(p["number"], p["machine"]) for p in w.places()] == [(1, machine.name)]
+    assert [a["may_have_started"] for a in w.decide("show", job=job)[1]["listed"]] == [True]
+    assert machine.report_end(entry)["proof"] is True and not w.places()
+
+
+def test_a_lost_input_that_never_came_still_counts_after_a_recovery(world):
+    """Nothing in the journal speaks of a start, so the proof is as good as before."""
+    w = world()
+    job, machine, entry = signed_out(w)
+    saved = w.backup()
+    machine.lose = ["redeem"]
+    with pytest.raises(Lost):
+        machine.redeem(entry)
+    recover(w, saved)
+    assert deny(machine, job)["proof"] is True
+
+
+@scenario("The attempt was held in the meantime")
+def test_an_attempt_that_a_decision_closed_gets_no_leave(world):
+    w = world()
+    job, machine, entry = released(w)
+    w.clock.pass_(1200)
+    w.work()
+    assert attempt(w, job)["state"] == "held"
+    assert w.decide("attempt", job=job, number=1, again=False, reason="it took too long")[0] == 200
+    assert attempt(w, job)["state"] == "closed"
+    said = machine.ask(entry)
+    assert said["do"] == "stop" and attempt(w, job)["allowed"] is None
+    assert not machine.start(entry) and w.observer.starts[job] == 0
+
+
+@scenario("A machine denies a start that was allowed")
+def test_a_denied_start_needs_a_decision_and_a_new_approval(world):
+    w = world()
+    job, machine, entry = released(w)
+    assert machine.start(entry)
+    deny(machine, job)
+    assert w.decide("attempt", job=job, number=1, again=True, reason="it may run again")[0] == 200
+    w.health()
+    w.work(3)
+    assert len(w.attempts(job)) == 1, "a new approval is still missing"
+    w.approve(w.requests[job])
+    w.submit(w.requests[job] | {"operation": "op-again"})
+    w.health()
+    w.work()
+    assert len(w.attempts(job)) == 2
+
+
+def test_a_machine_that_lost_its_newest_lines_starts_nothing_again(world):
+    """The disk goes back to just after "about to start". The service cannot tell, so the machine has to."""
+    w = world()
+    job, machine, entry = released(w)
+    machine.lose = ["health"]
+    with pytest.raises(Lost):
+        machine.start(entry)
+    disk = machine.save()
+    assert machine.start(entry) and w.observer.starts[job] == 1
+    machine.set_back(disk)
+    entry = machine.journal[job, 1]
+    assert machine.ask(entry)["do"] == "go on"
+    assert not machine.start(entry) and w.observer.starts[job] == 1
+    assert machine.close(entry)["what"] == "ended" and entry["proof"]["command"] == "may have run"

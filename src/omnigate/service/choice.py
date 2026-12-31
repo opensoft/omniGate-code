@@ -223,11 +223,11 @@ def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
     most = svc.settings.limits["choices"]
     if count >= most:
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=["no choice is left"])
-        return Refuse("no choice is left for this permit", do="stop")
+        return Refuse("no choice is left for this permit", do="stop", choice_at_fault=False)
     if not closing.place_stands(tx, attempt):
         why = "the place on the machine no longer stands"
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=[why])
-        return Refuse(why, do="stop")
+        return Refuse(why, do="stop", choice_at_fault=False)
     outside = ["launches are frozen"] if tx.run["frozen"] else standing(svc, tx, tx.at, job, attempt, facts, shown)
     wrong = outside or unfit(svc, tx, tx.at, machine, attempt, choice, facts)
     counted = bool(wrong) and not outside
@@ -317,6 +317,7 @@ def give_back(svc, who, said):
             answer = Refuse("the input was already released", **closing.counted("no"))
         elif (closing.genuine(said["proof"]) or [None])[0] != "never started":
             tx.event("return refused", machine, job, number, machine, why="no proof")
+            closing.prove(svc, tx, machine, job, number, said["proof"])     # it counts for nothing, and may hold the attempt
             answer = Refuse("the proof does not show that the work never started and never will", **closing.counted("no"))
         else:
             if attempt["state"] != "closed":

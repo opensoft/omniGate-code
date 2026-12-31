@@ -63,6 +63,9 @@ class Machine:
 
     def set_back(self, saved):
         self.journal, self.marks, self.known, self.launches = deepcopy(saved)
+        for entry in self.journal.values():
+            # After "about to start", nobody can know whether the start followed. So it never follows now.
+            entry["unsure"] = entry.get("unsure") or bool(entry.get("about"))
 
     def entry(self, job, number, ring="", profile=""):
         return self.journal.setdefault((job, number), {
@@ -213,6 +216,9 @@ class Machine:
             return False
         record = entry["input"]
         if {k: canonical.digest(v) for k, v in record["inputs"].items()} != entry["permit"]["body"]["inputs"]:
+            self.close(entry)
+            return False
+        if entry.get("unsure"):
             self.close(entry)
             return False
         said = self.ask(entry)

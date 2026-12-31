@@ -122,10 +122,14 @@ def show(svc, who, said):
             "confirm": row["confirm"], "ended": row["ended"], "facts": row["request"] and row["request"]["record"]["facts"],
             "attempts": rows.all(
                 "SELECT number, machine, state, held, closed, worker, copy, signout, allowed, started, proof, clean, ending, "
-                "lists, rebuilt, (allowed IS NOT NULL OR started IS NOT NULL) AS may_have_started "
-                "FROM attempts WHERE job = %s ORDER BY number", job,
+                "lists, rebuilt, (allowed IS NOT NULL OR started IS NOT NULL OR EXISTS (SELECT 1 FROM listed l WHERE l.job = a.job "
+                "AND l.number = a.number AND l.machine = a.machine AND l.may_have_started)) AS may_have_started "
+                "FROM attempts a WHERE job = %s ORDER BY number", job,
             ),
-            "listed": rows.all("SELECT number, under, machine, worker, copy, lost, proof, out, ending FROM listed WHERE job = %s ORDER BY number", job),
+            "listed": rows.all(
+                "SELECT number, under, machine, worker, copy, lost, proof, out, may_have_started, ending "
+                "FROM listed WHERE job = %s ORDER BY number", job,
+            ),
             "results": rows.all("SELECT number, machine, digest, at, state, reason, missing, body FROM results WHERE job = %s ORDER BY id", job),
             "journals_missing": closing.missing(rows),
         }

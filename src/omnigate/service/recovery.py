@@ -20,6 +20,9 @@ STEPS = {
     "end reported": lambda rows, a: a["proof"] is not None,
 }
 
+# Any of these shows that the command may have started.
+STARTED = {"start allowed", "start reported", "result reported"}
+
 
 def compare(svc):
     """One pass. It does nothing while a part is silent, and repeating it changes nothing."""
@@ -169,6 +172,8 @@ def worked(svc, tx, machine, entry):
         lost = ", ".join(gone)
     if lost:
         more = {k: entry[k] for k in ("worker", "copy") if k in entry}
+        if STARTED & set(entry["steps"]):
+            more["may_have_started"] = True
         enlist(svc, tx, name, number, machine, lost, **more)
         tx.conn.execute(
             "UPDATE reservations SET ring = %s WHERE job = %s AND number = %s AND machine = %s AND released IS NULL AND ring IS NULL",

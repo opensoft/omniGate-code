@@ -44,7 +44,7 @@
       }
     },
     "proof": {
-      "description": "A proof about the work of one attempt. Without a closed journal it proves nothing.",
+      "description": "A proof about the work of one attempt. Without a closed journal it proves nothing. One that says never started proves nothing either when it also says that the command ran or may have run, what ended it or what it used.",
       "type": "object", "additionalProperties": false, "required": ["what", "journal_closed"],
       "properties": {
         "what": {"enum": ["ended", "never started"]}, "journal_closed": {"type": "boolean"},

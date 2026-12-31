@@ -81,6 +81,10 @@
           "description": "The service had already said to go on with this start.",
           "const": true
         },
+        "choice_at_fault": {
+          "description": "A choice was refused, and another choice does not help. Only an answer to a choice has it.",
+          "const": false
+        },
         "proof": {"$ref": "#/$defs/proof"},
         "later": {"$ref": "#/$defs/later"},
         "job": {"type": "string"},
@@ -425,7 +429,9 @@
               "description": "Whether the work of each attempt goes on.",
               "type": "array",
               "items": {"$ref": "#/$defs/standing"}
-            }
+            },
+            "proof": {"description": "The journal holds a proof. It does not count before the comparison.", "const": false},
+            "later": {"$ref": "#/$defs/later"}
           }
         },
         {"$ref": "#/$defs/refusal"},

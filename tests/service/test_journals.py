@@ -98,12 +98,14 @@ def test_the_report_of_a_lost_journal_is_always_taken(world, marks):
     assert (status, said["journal"]) == (409, ours)
 
 
+@scenario("A machine reports that its journal is lost")
 def test_a_journal_that_was_lost_before_the_first_call(world):
     w = world(start=False)
     w.start()
     machine = w.machines["m1"]
     assert machine.send("journal", {"call": {"lost": True}})[0] == 200
     assert stored(w, machine) == "lost"
+    assert w.rows("SELECT out FROM machines WHERE machine = 'm1'") == [{"out": True}]
     w.restart()
     status, said = machine.tell("next", {}, machine.marks[-1], None)
     assert (status, said["journal"]) == (409, "lost")

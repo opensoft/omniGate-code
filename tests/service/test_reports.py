@@ -296,3 +296,46 @@ def test_the_ending_of_a_lost_attempt_is_kept_too(world):
     machine.report_end(entry, machine.ended(command="ran", ended_by="its own end"))
     seen = w.decide("show", job=job)[1]
     assert "its own end" in repr(seen)
+
+
+def test_every_refusal_of_a_choice_says_whether_the_choice_was_the_cause(world):
+    w = world()
+    _, machine, entry = ready(w)
+    for n in range(w.service.settings.limits["choices"]):
+        assert machine.redeem(entry, machine.choose(entry) | {"copy": 70 + n}, nonce=f"n-{n}")["choice_at_fault"] is True
+    said = machine.redeem(entry, machine.choose(entry), nonce="n-last")
+    assert (said["do"], said["choice_at_fault"]) == ("stop", False) and "no choice is left" in said["reason"]
+    job, machine, entry = ready(w)
+    with w.service.store.change() as tx:
+        tx.conn.execute("UPDATE reservations SET released = %s, how = 'a test' WHERE job = %s", [tx.number, job])
+    said = machine.redeem(entry, machine.choose(entry), nonce="n-place")
+    assert (said["do"], said["choice_at_fault"]) == ("stop", False) and "no longer stands" in said["reason"]
+
+
+def test_the_answer_to_a_journal_says_that_its_proofs_can_count_later(world):
+    w = world()
+    saved = w.backup()
+    job, machine, entry = running(w)
+    machine.close(entry)
+    w.restore(saved)
+    machine.health()
+    for _ in range(2):      # before the comparison and after it
+        said = machine.send_journal()
+        assert (said["proof"], said["later"]) == (False, True)
+        w.work(2)
+    other = next(m for m in w.machines.values() if m is not machine)
+    assert "proof" not in other.send_journal()
+
+
+@scenario("A command fails without an output")
+def test_an_operator_sees_why_a_command_failed(world):
+    w = world()
+    job, machine, entry = running(w)
+    machine.work(entry, exit=9)
+    entry["result"].pop("output")
+    entry["result"]["failed"] = "it wrote more than 1 MiB"
+    machine.report_result(entry)
+    looked = w.operator("look")[1]
+    (seen,) = [r for r in looked["failed"] if r["job"] == job]
+    assert (seen["why"], seen["state"], seen["machine"], seen["number"]) == ("it wrote more than 1 MiB", "refused", machine.name, 1)
+    assert "output" not in seen and "inputs" not in repr(seen)

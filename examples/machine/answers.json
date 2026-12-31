@@ -252,6 +252,17 @@
   }
  },
  {
+  "operation": "redeem",
+  "status": 409,
+  "answer": {
+   "do": "stop",
+   "reason": "no choice is left for this permit",
+   "choice_at_fault": false,
+   "class": "refused",
+   "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
   "operation": "return",
   "status": 200,
   "answer": {
@@ -331,6 +342,16 @@
   "answer": {
    "class": "accepted",
    "time": "2026-01-05T10:00:05.123Z"
+  }
+ },
+ {
+  "operation": "journal",
+  "status": 200,
+  "answer": {
+   "class": "accepted",
+   "time": "2026-01-05T10:00:05.123Z",
+   "proof": false,
+   "later": true
   }
  },
  {

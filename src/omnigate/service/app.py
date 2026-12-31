@@ -11,6 +11,7 @@ from .identity import Checker, sign
 from .ports import Approval, Clock, Domain, Enrollment, Evidence, Factory, Launcher, Refused, Rings, Silent, Stranger
 from .records.mark import Journals, Mark
 from .records.store import Restored, Store
+from .settings import offered, real_clock
 
 log = logging.getLogger(__name__)
 PARTS = {
@@ -34,6 +35,9 @@ class Service:
     name = "omnigate"
 
     def __init__(self, settings, clock=None):
+        # Checked here too, because a program may start the service without the settings file.
+        offered(settings.mode)
+        real_clock(settings.mode, "clock" not in settings.parts and (clock is None or isinstance(clock, moments.System)))
         self.settings = settings
         self.checker = Checker(settings.run, settings.issuer)
         wait = settings.limits["answer_milliseconds"] / 1000

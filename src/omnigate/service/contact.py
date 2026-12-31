@@ -196,7 +196,9 @@ def journal(svc, who, said):
         else:
             tx.set("machines", {"machine": machine}, journal=said, contact=tx.at)
             tx.event("journal came", machine, machine=machine, entries=len(said["entries"]))
-    return {"class": "accepted"}
+    # A proof in a journal counts only once it is compared, or when the machine sends it by itself.
+    proofs = any(entry.get("proof") for entry in said.get("entries", []))
+    return {"class": "accepted"} | (closing.counted("later") if proofs else {})
 
 
 def leave(svc, tx, machine, why, places=False):

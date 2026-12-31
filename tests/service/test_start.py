@@ -5,6 +5,7 @@ import shutil
 import psycopg
 import pytest
 
+from omnigate.service import moments
 from omnigate.service.settings import NotStarted, load
 
 scenario = pytest.mark.scenario
@@ -59,6 +60,7 @@ def test_a_combination_test_takes_no_other_clock(combination):
 def test_the_records_of_one_mode_are_not_used_in_the_other(request, first, then):
     w = request.getfixturevalue(first)()
     w.service.close()
+    w.clock = moments.System()      # a combination test takes no other one
     assert refused(w, "were made in the mode", mode=then) == "mode"
 
 
@@ -233,3 +235,19 @@ def test_a_run_table_in_another_schema_is_named(world):
         conn.execute("CREATE TABLE other.run (run text)")
     with pytest.raises(NotStarted, match="database"):
         w.start()
+
+
+def test_the_service_itself_refuses_another_mode_and_another_clock(world, combination):
+    """Not only the settings file: a program that starts the service directly gets the same answer."""
+    from dataclasses import replace
+
+    from omnigate.service.app import Service
+
+    w = world(start=False)
+    with pytest.raises(NotStarted, match="starts only as") as fault:
+        Service(replace(load(w.settings), mode="real-work"), clock=w.clock)
+    assert fault.value.setting == "mode"
+    c = combination(start=False)
+    with pytest.raises(NotStarted, match="real clock") as fault:
+        Service(load(c.settings), clock=w.clock)
+    assert fault.value.setting == "parts.clock"

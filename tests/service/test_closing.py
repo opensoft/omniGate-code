@@ -215,3 +215,43 @@ def test_an_alert_is_repeated_and_nothing_else_happens(world):
     after = w.attempts(job)[0], w.places(), w.status(job)
     assert before[0] | {"alert": None} == after[0] | {"alert": None} and before[1:] == after[1:]
     assert machine
+
+
+USED = {"seconds": 3, "cpu_ms": 900, "peak_memory": 4096}
+
+
+@pytest.mark.parametrize("more", [
+    {"command": "ran"}, {"command": "may have run"}, {"ended_by": "its own end"}, {"used": USED},
+    {"command": "ran", "input_received": True},
+])
+@pytest.mark.parametrize("point", [placed, released])
+def test_a_proof_that_contradicts_itself_closes_nothing(world, point, more):
+    """It says that the work never started, and also what its command did."""
+    w = world()
+    job, machine, entry = point(w)
+    said = machine.report_end(entry, machine.never() | more)
+    assert (said["proof"], said.get("later")) == (False, False)
+    w.health()
+    w.work(3)
+    row = attempt(w, job)
+    assert (row["state"], row["proof"], freed(w, job)) == ("held", None, 0) and "says that the work never started" in row["held"]
+    assert len(w.attempts(job)) == 1, "no further attempt without a decision and a new approval"
+    # The right proof still counts.
+    assert machine.report_end(entry, machine.ended(command="ran"))["proof"] is True
+    assert (attempt(w, job)["state"], freed(w, job)) == ("held", 1)
+
+
+def test_a_returned_permit_with_a_proof_that_contradicts_itself(world):
+    w = world()
+    job, machine, entry = placed(w)
+    status, said = machine.give_back(entry, proof=machine.never() | {"command": "ran"})
+    assert status == 422 and (said["proof"], said["later"]) == (False, False)
+    w.work(2)
+    assert len(w.attempts(job)) == 1 and attempt(w, job)["state"] == "held"
+
+
+def test_a_proof_may_say_that_the_command_did_not_run(world):
+    w = world()
+    job, machine, entry = released(w)
+    assert machine.report_end(entry, machine.never() | {"command": "did not run"})["proof"] is True
+    assert w.attempts(job)[0]["closed"] == "never started" and freed(w, job) == 1

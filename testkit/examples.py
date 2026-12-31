@@ -157,12 +157,13 @@ def files():
                 "inputs": {"text": INPUT}, "worker_record": record, "source": "source-alpha", "evidence": ["log"],
             },
             {"do": "stop", "reason": "the service has already said to go on with this start", "start_allowed": True, **refused},
+            {"do": "stop", "reason": "no choice is left for this permit", "choice_at_fault": False, **refused},
         ],
         "return": [good | {"proof": True}],
         "started": [good | {"attempts": standing}],
         "result": [good | {"result": "waiting"}, good | {"result": "refused", "proof": True}],
         "ended": [good | {"proof": True}, good | {"proof": False, "later": True}],
-        "journal": [good],
+        "journal": [good, good | {"proof": False, "later": True}],
     }
     return {
         "canonical.json": [{"what": what} | exact(value) for what, value in PLAIN.items()],
