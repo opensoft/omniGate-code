@@ -86,6 +86,17 @@ def test_two_jobs_for_the_last_place(world):
     for t in threads:
         t.join()
     assert len(w.places()) == 1 and len(w.rows("SELECT * FROM attempts")) == 1
+    # The job with the place starts. The others wait while it runs.
+    job, machine = w.places()[0]["job"], w.machines["m1"]
+    w.work()
+    entry = machine.take()
+    assert machine.redeem(entry)["do"] == "ask again"
+    w.work()
+    assert machine.redeem(entry)["do"] == "start" and machine.start(entry)
+    machine.report_start(entry)
+    w.work(3)
+    assert machine.take() is None and [place["job"] for place in w.places()] == [job]
+    assert w.observer.starts == {job: 1}
 
 
 @scenario("The program tries to open a second attempt")

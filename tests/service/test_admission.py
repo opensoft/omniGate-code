@@ -228,6 +228,16 @@ def test_one_approved_job_under_two_operation_ids(world):
     assert status == 403 and "job" not in said
     w.work(3)
     assert len(w.rows("SELECT * FROM jobs")) == 1 and len(w.attempts(job)) == 1
+    w.holder(job).go()
+    w.work(3)
+    assert w.status(job)["state"] == "verified"
+    # The work is done. The same approval under one more ID starts nothing.
+    status, said = w.submit(made | {"operation": "fourth"})
+    assert status == 200 and said["known"] and said["job"] == job
+    w.work(3)
+    assert [machine.take() for machine in w.machines.values()] == [None, None]
+    assert len(w.rows("SELECT * FROM jobs")) == 1 and len(w.attempts(job)) == 1
+    assert w.observer.starts == {job: 1}
 
 
 @scenario("The answer to a submission is lost")

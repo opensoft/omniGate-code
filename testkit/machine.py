@@ -11,7 +11,11 @@ from omnigate.service.identity import sign
 
 
 class Lost(Exception):
-    """The answer of the service did not arrive."""
+    """The answer of the service did not arrive. A test may let `answer` arrive later."""
+
+    def __init__(self, operation, *answer):
+        super().__init__(operation)
+        self.answer = answer
 
 
 class Machine:
@@ -47,7 +51,7 @@ class Machine:
         status, said = self.world.host(self, operation, body)
         self.world.observer.answer(operation, body, status, said)
         if lose or (self.lose and self.lose[0] == operation and self.lose.pop(0)):
-            raise Lost(operation)
+            raise Lost(operation, status, said)
         if status != 200:
             self.refused.append((operation, said))
         return status, said
@@ -110,9 +114,12 @@ class Machine:
         entry["choice"] = choice or entry["choice"] or self.choose(entry)
         entry["nonce"] = nonce or entry["nonce"] or "n-" + secrets.token_hex(8)
         shown = self.proof(entry["permit"], entry["nonce"]) if proof is None else proof
-        status, said = self.call(
+        return self.redeemed(entry, *self.call(
             "redeem", {"permit": entry["permit"], "proof": shown, "nonce": entry["nonce"], "choice": entry["choice"]}, lose
-        )
+        ))
+
+    def redeemed(self, entry, status, said):
+        """The answer to a redemption is here, at once or late."""
         if said.get("do") == "choose again":
             entry["nonce"], entry["refused"] = None, entry["choice"]
             entry["choice"] = None

@@ -38,6 +38,12 @@ def test_a_machine_with_three_copies_chooses_a_free_one(world):
     assert attempt["choice"] == choice and attempt["signout"] == "asked"
     w.work()
     assert w.parts.factory.out[job, 1]["copy"] == 2
+    m1.go(entry)
+    w.work(3)
+    assert w.status(job)["state"] == "verified"
+    assert [e["body"]["choice"] for e in w.events("choice accepted", job)] == [choice]
+    assert [body["copy"] for call, body in w.parts.factory.seen if call == "sign_out" and body["job"] == job] == [2]
+    assert w.observer.started == [(job, 1, "m1", "writer", 2)]
 
 
 @scenario("The chosen worker is not qualified or not approved")
