@@ -39,6 +39,7 @@ fn entries() -> Vec<Entry> {
         begin: Begin::Seen,
         stopping: Some(By::Time),
         end: Some(End { by: By::Time, exit: Some(-1) }),
+        used: Some(json!({"ms": 12, "highest": {"memory": 4096}, "partly": ["memory"]})),
         ..Entry::new(job(1), State::Started)
     };
     let bare = Entry { end: Some(End { by: By::NotKnown, exit: None }), ..Entry::new(job(2), State::Closed) };

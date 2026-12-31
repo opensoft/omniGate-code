@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use messages::canonical;
+use messages::{canonical, moments};
 use serde_json::{Map, Value, json};
 
 use crate::docker::{self, Docker};
@@ -11,6 +11,7 @@ use crate::linux::Linux;
 use crate::list::Attempt;
 use crate::sandbox;
 use crate::slot::Slot;
+use crate::used::{Found, Seen};
 
 pub struct Real {
     pub docker: Docker,
@@ -22,6 +23,14 @@ pub struct Real {
 pub fn name(of: &Attempt) -> String {
     let digest = canonical::digest(format!("{}\n{}", of.number, of.job));
     format!("omnigate-{}", &digest["sha256:".len()..][..32])
+}
+
+/// The engine names a moment to the billionth of a second. The year 1 stands for none.
+fn moment(text: &str) -> Option<i64> {
+    let whole = moments::read(&format!("{}Z", text.get(..19)?))?;
+    let digits = text[19..].trim_start_matches('.').trim_end_matches('Z');
+    let millis: String = digits.chars().chain("000".chars()).take(3).collect();
+    Some(whole + millis.parse::<i64>().ok()?).filter(|moment| *moment > 0)
 }
 
 impl Real {
@@ -174,5 +183,28 @@ impl Engine for Real {
         let shown = self.inspect(of)?.ok_or("its container is not there")?;
         let text = self.slot.output(of, command["output"].as_str().ok_or("the command names no output")?)?;
         Ok(Output { text, log: self.printed(of, &shown)? })
+    }
+    fn measure(&self, of: &Attempt) -> Result<Option<Seen>, Fault> {
+        let Some(id) = self.slot.container(of)? else {
+            return Ok(None);
+        };
+        let uses = self.linux.uses(&id)?;
+        Ok(uses.map(|[processor, memory, processes]| {
+            let output = Found { now: self.slot.output_size(), most: None };
+            [processor, memory, processes, output]
+        }))
+    }
+
+    fn record(&self, of: &Attempt, line: &str) -> Result<(), Fault> {
+        self.slot.record(of, line)
+    }
+
+    fn recorded(&self, of: &Attempt) -> Result<String, Fault> {
+        self.slot.recorded(of)
+    }
+
+    fn ended(&self, of: &Attempt) -> Result<Option<i64>, Fault> {
+        let shown = self.inspect(of)?.ok_or("its container is not there")?;
+        Ok(shown["State"]["FinishedAt"].as_str().and_then(moment))
     }
 }

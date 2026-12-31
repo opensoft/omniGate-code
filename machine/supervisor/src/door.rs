@@ -3,11 +3,14 @@
 use std::fs::{self, DirBuilder, Permissions};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
+use std::os::fd::AsFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::thread;
 use std::time::Duration;
+
+use crate::life::sign;
 
 const NAME: &str = "orders";
 
@@ -16,6 +19,8 @@ const LARGEST: u64 = 8 << 20;
 
 /// How long the other side may take to hand over its order or to take the answer.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+const ROUND: Duration = Duration::from_secs(1);
 
 /// Opens the door. The folder has to belong to the account of this program and be closed to every
 /// other one, because that is all that keeps others out.
@@ -34,6 +39,9 @@ pub fn open(folder: &Path) -> io::Result<UnixListener> {
         _ => {}
     }
     let listener = UnixListener::bind(&path)?;
+    // Waiting for an order ends after a second, so that the part that waits can give its sign of life.
+    // The setting belongs to the socket, whatever Rust calls it.
+    UnixStream::from(listener.as_fd().try_clone_to_owned()?).set_read_timeout(Some(ROUND))?;
     fs::set_permissions(&path, Permissions::from_mode(0o600))?;
     Ok(listener)
 }
@@ -43,8 +51,10 @@ pub fn open(folder: &Path) -> io::Result<UnixListener> {
 pub fn serve(listener: &UnixListener, carry_out: &(impl Fn(&[u8]) -> Vec<u8> + Sync)) {
     thread::scope(|scope| {
         for stream in listener.incoming() {
+            sign();
             match stream {
                 Ok(stream) => drop(scope.spawn(move || one(stream, carry_out))),
+                Err(fault) if fault.kind() == io::ErrorKind::WouldBlock => {}
                 // No more files, for example. Without a pause this would use up a processor.
                 Err(_) => thread::sleep(Duration::from_millis(100)),
             }

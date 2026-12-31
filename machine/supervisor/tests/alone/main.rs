@@ -6,4 +6,6 @@ mod files;
 mod interruptions;
 mod orders;
 mod real;
+mod service;
+mod watching;
 mod world;

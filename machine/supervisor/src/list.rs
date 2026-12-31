@@ -107,11 +107,14 @@ pub struct Entry {
     /// Why omniSupervisor stops the command. The first reason stays.
     pub stopping: Option<By>,
     pub end: Option<End>,
+    /// What the command used, once the record of that was removed with its container.
+    pub used: Option<Value>,
 }
 
 impl Entry {
     pub fn new(of: Attempt, state: State) -> Self {
-        Entry { of, state, linux: None, command: None, stop_at: None, begin: Begin::No, stopping: None, end: None }
+        let (linux, command, stop_at, stopping, end, used) = (None, None, None, None, None, None);
+        Entry { of, state, linux, command, stop_at, begin: Begin::No, stopping, end, used }
     }
 
     fn write(&self) -> Value {
@@ -126,6 +129,7 @@ impl Entry {
         put("begin", Some(self.begin.word().into()));
         put("stopping", self.stopping.map(|by| by.word().into()));
         put("end", self.end.as_ref().map(End::write));
+        put("used", self.used.clone());
         item.into()
     }
 
@@ -143,6 +147,7 @@ impl Entry {
                 Some(item) => Some(end(item)?),
                 None => None,
             },
+            used: item.get("used").cloned(),
         })
     }
 }

@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 use supervisor::engine::{Engine, Fault, Host, Left, Output, Shown};
 use supervisor::list::{self, Attempt, Disk};
 use supervisor::orders::Supervisor;
+use supervisor::used::{Found, Seen};
 
 pub type Program = Supervisor<World, World, World>;
 
@@ -82,7 +83,12 @@ pub struct Things {
     pub setting: Option<&'static str>,
     pub limit: Option<&'static str>,
     pub not_fit: Vec<String>,
+    /// How often omniSupervisor looked at the machine again.
+    pub checks: usize,
     pub others: Vec<Left>,
+    /// What Linux shows of a command that runs, and the record of that for each container.
+    pub seen: Seen,
+    pub records: BTreeMap<Attempt, String>,
     pub text: Result<String, String>,
     /// The step with this name says that it was reached, and then waits. `shown` is the moment after
     /// the engine has looked and before its answer arrives.
@@ -118,7 +124,10 @@ impl World {
             setting: None,
             limit: None,
             not_fit: vec![],
+            checks: 0,
             others: vec![],
+            seen: seen(10, 1000),
+            records: BTreeMap::new(),
             text: Ok("done".to_owned()),
             hold: None,
             next: None,
@@ -237,6 +246,10 @@ impl Host for World {
         format!("start-{}", self.is().linux)
     }
 
+    fn check(&self) {
+        self.is().checks += 1;
+    }
+
     fn not_fit(&self) -> Vec<String> {
         self.is().not_fit.clone()
     }
@@ -307,6 +320,7 @@ impl Engine for World {
                 return Err("a file cannot be removed".to_owned());
             }
             let gone = things.containers.remove(of);
+            things.records.remove(of);
             assert!(!matches!(gone, Some(Shown::Runs | Shown::Waits)), "a container was removed while it ran");
             Ok(())
         })
@@ -329,6 +343,35 @@ impl Engine for World {
     fn output(&self, _: &Attempt, _: &Value) -> Result<Output, Fault> {
         self.ask("output", |things| Ok(Output { text: things.text.clone(), log: Some(canonical::digest("printed")) }))
     }
+
+    fn measure(&self, of: &Attempt) -> Result<Option<Seen>, Fault> {
+        self.step("measure", |things| {
+            let runs = matches!(things.containers.get(of), Some(Shown::Runs | Shown::Waits));
+            Ok(runs.then_some(things.seen))
+        })
+    }
+
+    fn record(&self, of: &Attempt, line: &str) -> Result<(), Fault> {
+        self.step("record", |things| {
+            things.records.entry(of.clone()).or_default().push_str(line);
+            Ok(())
+        })
+    }
+
+    fn recorded(&self, of: &Attempt) -> Result<String, Fault> {
+        self.step("recorded", |things| Ok(things.records.get(of).cloned().unwrap_or_default()))
+    }
+
+    fn ended(&self, _: &Attempt) -> Result<Option<i64>, Fault> {
+        self.ask("ended", |things| Ok(Some(things.now)))
+    }
+}
+
+/// Linux keeps the highest value of all but the output.
+pub fn seen(processor: i64, memory: i64) -> Seen {
+    let found = |now: i64, most: i64| Found { now: Some(now), most: Some(most) };
+    let output = Found { now: Some(memory), most: None };
+    [found(processor, processor), found(memory, 2 * memory), found(1, 3), output]
 }
 
 fn end(shown: &mut Shown) {

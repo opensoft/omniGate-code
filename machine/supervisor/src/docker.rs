@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::engine::Fault;
+use crate::life::sign;
 
 /// The version of the interface that these questions were written for.
 const VERSION: &str = "/v1.52";
@@ -24,6 +25,7 @@ impl Docker {
     /// One question and its answer. The engine gets each one once.
     pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Result<(u16, Vec<u8>), Fault> {
         let fault = |why: &str| format!("the container engine gives no answer to {method} {path}: {why}");
+        sign();
         let until = Instant::now() + self.patience;
         let left = || Some(until.saturating_duration_since(Instant::now())).filter(|left| !left.is_zero());
         let mut stream = UnixStream::connect(&self.socket).map_err(|found| fault(&found.to_string()))?;
@@ -38,6 +40,7 @@ impl Docker {
         sent.map_err(|found| fault(&found.to_string()))?;
         let (mut raw, mut piece) = (Vec::new(), vec![0; 64 << 10]);
         loop {
+            sign();
             let Some(left) = left() else {
                 return Err(fault("it takes too long"));
             };

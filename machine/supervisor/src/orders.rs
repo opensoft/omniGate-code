@@ -4,18 +4,24 @@
 //! container starts with a small program of ours that waits, so the command begins only after its
 //! limits were read back, and never once its attempt was closed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use messages::formats::{Format, problem};
 use messages::{canonical, moments};
 use serde_json::{Map, Value, json};
 
 use crate::engine::{Engine, Fault, Host, Left, Output, Shown};
+use crate::life::Life;
 use crate::list::{self, Attempt, Begin, By, Disk, End, Entry, State};
+use crate::used::{Line, Used};
 
 /// The most characters that the output of a command may have.
 const LONGEST: usize = 1_000_000;
+
+/// The longest time between two looks at what a command uses. The rule allows twice as much.
+const ROUND: i64 = 1000;
 
 const STILL: &str = "it still runs";
 const MEANTIME: &str = "the attempt was closed in the meantime";
@@ -29,6 +35,9 @@ pub struct Supervisor<E, H, D> {
     kept: Mutex<Kept<D>>,
     /// Held by the one order that is carried out. An order to stop does not need it.
     turn: Mutex<()>,
+    /// What each command uses, as far as its record was read or written. Locked after `kept`.
+    uses: Mutex<BTreeMap<Attempt, Used>>,
+    pub life: Life,
 }
 
 struct Kept<D> {
@@ -45,6 +54,8 @@ struct Kept<D> {
     version: u64,
     /// What went wrong when omniSupervisor last looked by itself.
     trouble: Option<String>,
+    /// Why the record of what a command uses has a gap.
+    unrecorded: Option<String>,
 }
 
 /// Why an order was not carried out.
@@ -87,8 +98,8 @@ impl<D: Disk> Kept<D> {
     fn note(&mut self, of: &Attempt, change: impl FnOnce(&mut Entry)) {
         let old = self.entry(of).cloned();
         self.change(of, change);
-        if self.entry(of) != old.as_ref() {
-            // `behind` keeps the reason, and every later save writes the whole list.
+        if self.entry(of) != old.as_ref() || self.behind.is_some() {
+            // `behind` keeps the reason, and every save writes the whole list.
             let _ = self.save();
         }
     }
@@ -198,9 +209,9 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         let raw = disk.read().map_err(|fault| fault.to_string());
         let list = raw.and_then(|raw| list::read(&raw));
         let linux = host.linux();
-        let (behind, compared, starting, version, trouble) = (None, false, None, 0, None);
-        let kept = Mutex::new(Kept { disk, list, behind, compared, starting, version, trouble });
-        Supervisor { engine, host, linux, kept, turn: Mutex::new(()) }
+        let (behind, compared, starting, version, trouble, unrecorded) = (None, false, None, 0, None, None);
+        let kept = Mutex::new(Kept { disk, list, behind, compared, starting, version, trouble, unrecorded });
+        Supervisor { engine, host, linux, kept, turn: Mutex::new(()), uses: Mutex::default(), life: Life::default() }
     }
 
     fn kept(&self) -> MutexGuard<'_, Kept<D>> {
@@ -210,6 +221,7 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
     /// What omniSupervisor does by itself, again and again: it notices what ended, and stops what
     /// has to stop. It waits for no order.
     pub fn watch(&self) {
+        self.host.check();
         let (compared, open) = {
             let mut kept = self.kept();
             if kept.behind.is_some() {
@@ -219,6 +231,100 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         };
         let trouble = if compared { self.follow_all(open) } else { self.compare() }.err();
         self.kept().trouble = trouble;
+    }
+
+    /// Measures each command that runs, and stops it at its time. This never asks the container engine
+    /// and waits for nothing else, so it comes in time whatever happens there. It gives the time until
+    /// it has to come again.
+    pub fn measure(&self) -> Duration {
+        let running: Vec<_> = {
+            let kept = self.kept();
+            let running = |entry: &&Entry| entry.begin != Begin::No && entry.end.is_none();
+            // Until a start is over, only the order itself judges it. And nothing outlives its Linux.
+            let ours =
+                |entry: &&Entry| kept.starting.as_ref() != Some(&entry.of) && entry.linux.as_ref() == Some(&self.linux);
+            let entries = kept.list.iter().flatten().filter(running).filter(ours);
+            entries.map(|entry| (entry.of.clone(), entry.stop_at)).collect()
+        };
+        let mut next = ROUND;
+        for (of, stop_at) in running {
+            let seen = self.engine.measure(&of);
+            if matches!(seen, Ok(None)) {
+                // It has ended. What that means is for the look at the engine.
+                continue;
+            }
+            let now = self.host.now();
+            if let Ok(Some(seen)) = seen {
+                self.record(&of, &Line::Looked(now, seen));
+            }
+            match stop_at {
+                Some(stop_at) if stop_at > now => next = next.min(stop_at - now),
+                _ => {
+                    // It may have got more time in the meantime.
+                    let mut late = false;
+                    self.kept().note(&of, |entry| {
+                        late = entry.stop_at.is_none_or(|stop_at| stop_at <= now) && entry.end.is_none();
+                        entry.stopping = entry.stopping.or(late.then_some(By::Time));
+                    });
+                    if late {
+                        // A fault here is no answer. The next look says what is true.
+                        let _ = self.engine.kill(&of);
+                    }
+                }
+            }
+        }
+        Duration::from_millis(next.max(1).unsigned_abs())
+    }
+
+    fn uses(&self) -> MutexGuard<'_, BTreeMap<Attempt, Used>> {
+        self.uses.lock().expect("a fault ends the whole program")
+    }
+
+    /// Adds a line to the record. Work goes on without it, but no other work starts then.
+    fn record(&self, of: &Attempt, line: &Line) {
+        // What an earlier omniSupervisor wrote counts too. When it cannot be read now, it is read later.
+        let known = self.load(of);
+        let written = self.engine.record(of, &line.write());
+        if let (Ok(()), Some(used)) = (known, self.uses().get_mut(of)) {
+            used.add(line);
+        }
+        self.kept().unrecorded = written.err().map(|why| format!("what a command uses cannot be recorded: {why}"));
+    }
+
+    fn load(&self, of: &Attempt) -> Result<(), Fault> {
+        if !self.uses().contains_key(of) {
+            let used = Used::read(&self.engine.recorded(of)?);
+            self.uses().entry(of.clone()).or_insert(used);
+        }
+        Ok(())
+    }
+
+    /// For an answer: what the command of an attempt has used, when the engine showed that it began.
+    fn used(&self, of: &Attempt) -> Option<Value> {
+        let entry = self.kept().entry(of).cloned()?;
+        if entry.used.is_some() || entry.begin != Begin::Seen {
+            return entry.used;
+        }
+        let known = self.load(of);
+        let used = self.uses().get(of).cloned();
+        Some(known.ok().and(used).unwrap_or_default().write(self.host.now()))
+    }
+
+    /// Writes down when the command ended. Without that moment nobody can say how long it ran, and
+    /// nothing else depends on it.
+    fn ended(&self, of: &Attempt) {
+        let ours = self
+            .kept()
+            .entry(of)
+            .is_some_and(|entry| entry.linux.as_ref() == Some(&self.linux) && entry.used.is_none());
+        let missing = || self.load(of).is_ok() && self.uses().get(of).is_some_and(|used| !used.ended());
+        // After an end of Linux the engine names the moment when it noticed that, and not the end.
+        if ours
+            && missing()
+            && let Ok(Some(at)) = self.engine.ended(of)
+        {
+            self.record(of, &Line::Ended(at));
+        }
     }
 
     /// The first thing after a start of omniSupervisor: the list, the engine and the time.
@@ -260,7 +366,12 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
                 kept.judge(of, shown, self.host.now(), &self.linux, killed)
             };
             match step {
-                Step::Done(shown) => return Ok(shown),
+                Step::Done(shown) => {
+                    if matches!(shown, Shown::Ended { .. }) {
+                        self.ended(of);
+                    }
+                    return Ok(shown);
+                }
                 Step::Fault(fault) => return Err(fault),
                 // A fault here is no answer. The next look says what is true.
                 Step::Kill => drop(self.engine.kill(of)),
@@ -284,6 +395,8 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         let (name, body) = one.map_or(("", &Value::Null), |(name, body)| (name.as_str(), body));
         let of = Attempt::read(&body["attempt"]);
         let turn = (name != "stop").then(|| self.turn.lock().expect("a fault ends the whole program"));
+        // While an order waits for its turn, it is not stuck.
+        let _part = self.life.part("the order that is carried out");
         if turn.is_some() && !self.kept().compared {
             let trouble = self.compare().err();
             self.kept().trouble = trouble;
@@ -434,6 +547,7 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
     fn begin(&self, of: &Attempt, command: &Value, start_by: i64, stop_at: i64) -> Result<(), Fault> {
         self.engine.start(of)?;
         self.same(of, command)?;
+        self.record(of, &Line::Began(self.host.now()));
         // Under the lock an order to stop comes either before this or after it.
         let kept = self.kept();
         if !kept.entry(of).is_some_and(|entry| entry.state == State::Started && entry.stopping.is_none()) {
@@ -487,10 +601,17 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
     /// Closes an attempt and removes everything of it.
     fn empty(&self, of: &Attempt, more: &mut Map<String, Value>) -> Result<(), Not> {
         // Until the end is on the disk, the container stays. It alone shows whether the command ran.
-        let closed = self.close(of);
+        // The same holds for what it used, because the record of that goes with it.
+        let closed = self.close(of).and_then(|()| {
+            let used = self.used(of);
+            let mut kept = self.kept();
+            kept.note(of, |entry| entry.used = used);
+            kept.behind.clone().map_or(Ok(()), |why| Err(Failed(why)))
+        });
         let removed = closed.and_then(|()| self.engine.remove(of).map_err(Failed));
         if removed.is_ok() {
             self.kept().note(of, |entry| entry.command = None);
+            self.uses().remove(of);
         }
         let left = self.slot(more)?;
         removed?;
@@ -536,7 +657,7 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         let kept = self.kept();
         let list = kept.list.as_ref().err().map(|why| unreadable(why));
         let compared = (!kept.compared).then(|| "the list was not compared with the container engine yet".to_owned());
-        [list, kept.behind.clone(), compared, kept.trouble.clone()]
+        [list, kept.behind.clone(), compared, kept.trouble.clone(), kept.unrecorded.clone()]
             .into_iter()
             .flatten()
             .chain(self.host.not_fit())
@@ -569,7 +690,7 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
     /// What is known of one attempt. It says that the command ran only when the engine shows that or
     /// has shown it, and that it did not run only when the list can show that.
     fn attempt(&self, of: &Attempt) -> Map<String, Value> {
-        let shown = self.engine.show(of);
+        let (shown, used) = (self.engine.show(of), self.used(of));
         let kept = self.kept();
         let entry = kept.entry(of);
         let begin = match entry {
@@ -594,6 +715,9 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
         }
         if let Some(end) = entry.and_then(|entry| entry.end.as_ref()) {
             item.insert("end".to_owned(), end.write());
+        }
+        if let Some(used) = used {
+            item.insert("used".to_owned(), used);
         }
         item
     }

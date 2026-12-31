@@ -38,6 +38,7 @@ fn whole(world: &World) {
                 }
             }
         }
+        program.measure();
         program.watch();
     }
 }

@@ -44,6 +44,7 @@ fn one_job_goes_through() {
         answer["attempt"],
         json!({
             "job": "job-1", "number": 1, "state": "started", "command": "ran", "running": true, "stop_at": "2026-12-31T12:10:00Z",
+            "used": {"partly": []},
         })
     );
     assert_eq!((&answer["time"], &answer["linux"]), (&"2026-12-31T12:00:00.000Z".into(), &"start-1".into()));
@@ -621,8 +622,11 @@ fn an_end_that_is_not_on_the_disk_is_not_confirmed() {
     let (world, of) = (World::new(), job(1));
     let program = running(&world);
     world.is().full = true;
-    let answer = order(&program, &empty(&of));
-    assert_eq!((&answer["class"], &answer["attempt"]["running"]), (&"failed".into(), &false.into()), "{answer}");
+    for step in [stop(&of), empty(&of)] {
+        let answer = order(&program, &step);
+        assert_eq!((&answer["class"], &answer["attempt"]["running"]), (&"failed".into(), &false.into()), "{answer}");
+    }
+    let answer = order(&program, &look(&of));
     assert!(world.is().containers.contains_key(&of), "the container stays, because the disk does not know the end");
     assert!(answer["not_fit"][0].as_str().unwrap().contains("the disk is full"));
     world.is().full = false;

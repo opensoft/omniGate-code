@@ -6,9 +6,12 @@
 pub mod docker;
 pub mod door;
 pub mod engine;
+pub mod life;
 pub mod linux;
 pub mod list;
 pub mod orders;
 pub mod real;
 pub mod sandbox;
+pub mod service;
 pub mod slot;
+pub mod used;

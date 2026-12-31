@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use messages::canonical;
+use messages::{canonical, moments};
 use serde_json::{Map, Value, json};
 use supervisor::docker::{Docker, printed};
 use supervisor::engine::{Engine, Shown};
@@ -20,6 +20,7 @@ use supervisor::orders::Supervisor;
 use supervisor::real::{Real, name};
 use supervisor::sandbox::{self, Folders};
 use supervisor::slot::Slot;
+use supervisor::used::Found;
 
 use crate::daemon::*;
 use crate::files::Folder;
@@ -135,6 +136,15 @@ fn soon<T: Send + 'static>(see: impl FnOnce() -> T + Send + 'static) -> T {
     let (give, take) = mpsc::channel();
     thread::spawn(move || give.send(see()));
     take.recv_timeout(Duration::from_secs(5)).expect("it waits, or it has failed")
+}
+
+/// Looks until the stand-in shows something else, or shows this.
+fn until(real: &Real, right: impl Fn(Shown) -> bool) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while !right(real.show(&job(1)).unwrap()) {
+        assert!(Instant::now() < end, "it still shows {:?}", real.show(&job(1)));
+        thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// A started container whose command waits.
@@ -313,9 +323,7 @@ fn a_container_that_was_dropped_or_ended_by_the_memory_limit_is_told_apart() {
         let (daemon, real) = waiting(&format!("memory-{now}"));
         assert_eq!(real.slot.ended(&job(1)), Ok(Some(before)));
         real.let_go(&job(1)).unwrap();
-        while real.show(&job(1)) == Ok(Shown::Runs) {
-            thread::sleep(Duration::from_millis(1));
-        }
+        until(&real, |shown| shown != Shown::Runs);
         daemon.ended_by_memory(now);
         assert_eq!(real.show(&job(1)), Ok(Shown::Ended { exit: Some(0), memory }));
         daemon.is().change = Some(("/State/OOMKilled", json!(true)));
@@ -552,4 +560,75 @@ fn the_waiting_program_becomes_the_command_and_not_before() {
     let done = Command::new(&own).args(["wait", "/no/such/program"]).output().unwrap();
     assert_eq!(done.status.code(), Some(127));
     assert_eq!(Command::new(&own).arg("wait").output().unwrap().status.code(), Some(2));
+}
+
+#[test]
+fn what_a_container_uses_comes_from_linux_and_needs_no_engine() {
+    let (daemon, real) = waiting("uses");
+    let group = daemon.group();
+    daemon.is().silent = true;
+    let before = Instant::now();
+    let mut seen = real.measure(&job(1)).unwrap().unwrap();
+    assert!(before.elapsed() < Duration::from_millis(300), "the engine was not asked");
+    let output = std::mem::take(&mut seen[3]);
+    let found = |now, most| Found { now: Some(now), most: Some(most) };
+    assert_eq!(seen, [found(1234, 1234), found(4096, 8192), found(2, 5), Found::default()]);
+    assert!(output.now.is_some_and(|bytes| bytes > 0) && output.most.is_none(), "{output:?}");
+    for (name, at) in [("cpu.stat", 0), ("memory.current", 1), ("pids.current", 2)] {
+        fs::remove_file(group.join(name)).unwrap();
+        let seen = real.measure(&job(1)).unwrap().unwrap();
+        assert_eq!(seen[at].now, None, "{name}");
+    }
+    fs::write(group.join("cgroup.events"), "populated 0\nfrozen 0\n").unwrap();
+    assert_eq!(real.measure(&job(1)), Ok(None), "nothing runs in it");
+    fs::remove_dir_all(&group).unwrap();
+    assert_eq!(real.measure(&job(1)), Ok(None));
+    assert_eq!(real.measure(&job(2)), Ok(None), "nobody knows its container");
+}
+
+#[test]
+fn the_size_of_the_output_is_that_of_its_file_system() {
+    let daemon = Daemon::new("size");
+    let slot = daemon.real().slot;
+    let linux = || {
+        let shown = Command::new("stat").args(["-f", "-c", "%b %f %S"]).arg(&slot.outputs).output().unwrap().stdout;
+        let shown = String::from_utf8(shown).unwrap();
+        let numbers: Vec<i64> = shown.split_whitespace().map(|number| number.parse().unwrap()).collect();
+        (numbers[0] - numbers[1]) * numbers[2]
+    };
+    // Other programs write there too, so the two can differ for a moment.
+    assert!((0..200).any(|_| slot.output_size() == Some(linux())));
+    let nowhere = Slot { outputs: daemon.path("nowhere"), ..daemon.real().slot };
+    assert_eq!(nowhere.output_size(), None);
+}
+
+#[test]
+fn the_engine_names_the_moment_of_the_end() {
+    let (daemon, real) = waiting("moment");
+    for (text, moment) in [
+        ("2026-12-31T21:58:07.171719046Z", Some("2026-12-31T21:58:07.171Z")),
+        ("2026-12-31T21:58:07.5Z", Some("2026-12-31T21:58:07.500Z")),
+        ("2026-12-31T21:58:07Z", Some("2026-12-31T21:58:07.000Z")),
+        ("0001-01-01T00:00:00Z", None),
+        ("soon", None),
+    ] {
+        daemon.is().change = Some(("/State/FinishedAt", text.into()));
+        assert_eq!(real.ended(&job(1)), Ok(moment.map(|moment| moments::read(moment).unwrap())), "{text}");
+    }
+}
+
+#[test]
+fn the_record_is_one_file_that_grows_and_goes_with_the_container() {
+    let (daemon, real) = waiting("record");
+    assert_eq!(real.recorded(&job(1)), Ok(String::new()));
+    real.record(&job(1), "one\n").unwrap();
+    real.record(&job(1), "two\n").unwrap();
+    assert_eq!(real.recorded(&job(1)), Ok("one\ntwo\n".to_owned()));
+    let mode = fs::metadata(daemon.path("attempts/1-job-1/used")).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(mode, 0o600);
+    real.kill(&job(1)).unwrap();
+    until(&real, |shown| shown == Shown::Dropped);
+    real.remove(&job(1)).unwrap();
+    assert_eq!(real.recorded(&job(1)), Ok(String::new()));
+    assert!(real.record(&job(1), "three\n").is_err(), "it does not come back alone");
 }

@@ -3,8 +3,11 @@
 //! Everything belongs to root. The command can read its inputs and can write into its output folder
 //! only, which is a file system of its own with a fixed size.
 
+use std::ffi::CString;
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Read, Write};
+use std::mem::MaybeUninit;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -19,6 +22,8 @@ const LARGEST: u64 = 4_000_000;
 
 /// The number that the engine gave the container.
 const CONTAINER: &str = "container";
+/// The record of what the command uses.
+const RECORD: &str = "used";
 /// How many processes the memory limit had ended before the container started.
 const ENDED: &str = "out-of-memory";
 
@@ -128,6 +133,33 @@ impl Slot {
             Err(fault) if fault.kind() == ErrorKind::NotFound => Ok(None),
             found => at(&path, found).map(Some),
         }
+    }
+
+    /// One write for each line, so that an end of omniSupervisor leaves no half of one.
+    pub fn record(&self, of: &Attempt, line: &str) -> Result<(), Fault> {
+        let path = self.own(of).join(RECORD);
+        let mut file = at(&path, OpenOptions::new().append(true).create(true).mode(0o600).open(&path))?;
+        at(&path, file.write_all(line.as_bytes()))
+    }
+
+    pub fn recorded(&self, of: &Attempt) -> Result<String, Fault> {
+        Ok(self.note(of, RECORD)?.unwrap_or_default())
+    }
+
+    /// The bytes in use in the file system for outputs. Only one attempt has something there, and it
+    /// cannot hide anything, however deep it puts its files.
+    pub fn output_size(&self) -> Option<i64> {
+        let path = CString::new(self.outputs.as_os_str().as_bytes()).ok()?;
+        let mut found = MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: the path ends with a zero, and Linux fills the whole answer when it returns 0.
+        #[expect(unsafe_code, reason = "Rust itself has no way to ask for this")]
+        let found = unsafe {
+            if libc::statvfs(path.as_ptr(), found.as_mut_ptr()) != 0 {
+                return None;
+            }
+            found.assume_init()
+        };
+        i64::try_from((found.f_blocks - found.f_bfree) * found.f_frsize).ok()
     }
 
     /// Lets the command go. The program in the container sees the file and becomes the command.

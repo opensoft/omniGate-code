@@ -13,6 +13,82 @@
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
     "number": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "exact": {
+      "description": "To the millisecond.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "cpu_ms": {
+      "description": "Milliseconds of processor time, over all processors and all processes of the command together.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "memory": {
+      "description": "Bytes, with all its processes.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "processes": {
+      "description": "Their number, with every thread.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "output": {
+      "description": "Bytes in the output folder.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "used": {
+      "description": "What was measured. What could not be measured is left out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["partly"],
+      "properties": {
+        "ms": {
+          "description": "Milliseconds from the moment when the command was let go to its end. Missing while it runs, and when one of the two is not known.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "newest": {
+          "description": "At the last look.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["time"],
+          "properties": {
+            "time": {"$ref": "#/$defs/exact"},
+            "cpu_ms": {"$ref": "#/$defs/cpu_ms"},
+            "memory": {"$ref": "#/$defs/memory"},
+            "processes": {"$ref": "#/$defs/processes"},
+            "output": {"$ref": "#/$defs/output"}
+          }
+        },
+        "highest": {
+          "description": "The highest value of the whole run so far.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "cpu_ms": {"$ref": "#/$defs/cpu_ms"},
+            "memory": {"$ref": "#/$defs/memory"},
+            "processes": {"$ref": "#/$defs/processes"},
+            "output": {"$ref": "#/$defs/output"}
+          }
+        },
+        "partly": {
+          "description": "The highest values that cover only a part of the run, because nobody looked for more than 2 seconds.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 4,
+          "items": {"enum": ["cpu_ms", "memory", "processes", "output"]}
+        }
+      }
+    },
     "linux": {
       "description": "Names one start of Linux. It is another one after each start.",
       "type": "string",
@@ -74,7 +150,11 @@
             "description": "Written before omniSupervisor stops the container.",
             "$ref": "#/$defs/by"
           },
-          "end": {"$ref": "#/$defs/end"}
+          "end": {"$ref": "#/$defs/end"},
+          "used": {
+            "description": "Written before its container is removed, because the record of it goes with that.",
+            "$ref": "#/$defs/used"
+          }
         }
       }
     }

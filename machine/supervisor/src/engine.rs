@@ -6,6 +6,7 @@
 use serde_json::{Map, Value};
 
 use crate::list::Attempt;
+use crate::used::Seen;
 
 pub type Fault = String;
 
@@ -86,6 +87,18 @@ pub trait Engine: Sync {
     fn left(&self) -> Result<Vec<Left>, Fault>;
 
     fn output(&self, of: &Attempt, command: &Value) -> Result<Output, Fault>;
+
+    /// What the command uses now, from Linux alone. `None` when nothing of its container runs.
+    fn measure(&self, of: &Attempt) -> Result<Option<Seen>, Fault>;
+
+    /// Adds a line to the record of what the command uses. It has to outlive omniSupervisor.
+    fn record(&self, of: &Attempt, line: &str) -> Result<(), Fault>;
+
+    /// The whole record. Empty when there is none.
+    fn recorded(&self, of: &Attempt) -> Result<String, Fault>;
+
+    /// When the container ended, as the engine names it.
+    fn ended(&self, of: &Attempt) -> Result<Option<i64>, Fault>;
 }
 
 /// The Linux around omniSupervisor.
@@ -95,6 +108,9 @@ pub trait Host: Sync {
 
     /// Names this start of Linux.
     fn linux(&self) -> String;
+
+    /// Looks again at what may have changed. This comes about once a second.
+    fn check(&self) {}
 
     /// What speaks against any work on this machine, such as a Windows folder.
     fn not_fit(&self) -> Vec<String>;

@@ -11,7 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::engine::Fault;
+use crate::life::sign;
 use crate::sandbox::{self, GATE_AT, INPUT_AT, OUTPUT_AT};
+use crate::used::Found;
 
 pub struct Linux {
     /// `/`, or a made-up one in a test.
@@ -105,6 +107,7 @@ impl Linux {
         }
         let until = Instant::now() + self.patience;
         loop {
+            sign();
             match fs::read_to_string(group.join("cgroup.events")) {
                 Err(fault) if gone(&fault) => return Ok(()),
                 Ok(events) if empty(&events) => return Ok(()),
@@ -114,6 +117,28 @@ impl Linux {
                 _ => thread::sleep(Duration::from_millis(5)),
             }
         }
+    }
+
+    /// Processor time in milliseconds, memory in bytes and the number of processes of a container.
+    /// `None` when nothing in it runs. What Linux does not show is left out.
+    pub fn uses(&self, id: &str) -> Result<Option<[Found; 3]>, Fault> {
+        let Some(group) = self.container(id)? else {
+            return Ok(None);
+        };
+        let read = |name: &str| fs::read_to_string(group.join(name)).ok();
+        if read("cgroup.events").is_none_or(|events| empty(&events)) {
+            return Ok(None);
+        }
+        let number = |name: &str| read(name)?.trim().parse().ok();
+        let micros = read("cpu.stat")
+            .and_then(|text| text.lines().find_map(|line| line.strip_prefix("usage_usec "))?.parse::<i64>().ok());
+        // This one only grows, so the newest is the highest.
+        let processor = micros.map(|micros| micros / 1000);
+        Ok(Some([
+            Found { now: processor, most: processor },
+            Found { now: number("memory.current"), most: number("memory.peak") },
+            Found { now: number("pids.current"), most: number("pids.peak") },
+        ]))
     }
 
     /// How many processes of the job's account the memory limit has ended since Linux started.

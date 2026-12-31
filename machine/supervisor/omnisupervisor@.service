@@ -1,0 +1,24 @@
+# omniSupervisor for the job's account whose number stands after the @.
+
+[Unit]
+Description=omniSupervisor: runs one command in one container and watches it
+# The container engine sees the folder for outputs only when that was there first.
+Before=user@%i.service
+# Linux never gives up, however often omniSupervisor ends.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/local/lib/omnisupervisor/omnisupervisor serve --account %i
+Restart=always
+RestartSec=1
+TimeoutStartSec=30
+# A program that is stopped as a whole hears nothing but this signal.
+WatchdogSec=30
+WatchdogSignal=SIGKILL
+OOMScoreAdjust=-1000
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
