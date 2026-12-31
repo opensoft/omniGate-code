@@ -244,10 +244,25 @@ fn child() {
     service::run(&program, &listener, service::SILENT, &|| (), &|part| panic!("{part} is stuck"));
 }
 
-fn begin(base: &Path) -> Child {
+/// The service as another program. It ends with the test, also when that fails.
+struct Service(Child);
+
+impl Service {
+    fn kill(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+fn begin(base: &Path) -> Service {
     let mut program = Command::new(env::current_exe().unwrap());
     let program = program.args(["--exact", "service::child"]).env("OMNISUPERVISOR_TEST", base);
-    program.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+    Service(program.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap())
 }
 
 /// A program that says what Linux inside Windows says when Windows programs are switched off.
@@ -281,8 +296,7 @@ fn ten_ends_by_force_leave_the_command_running_and_start_it_once() {
     let answer = ask(&base, &named("start", &of, times));
     assert_eq!(answer["class"], "done", "{answer}");
     for round in 0..10 {
-        service.kill().unwrap();
-        service.wait().unwrap();
+        service.kill();
         service = begin(&base);
         let answer = ask(&base, &look(&of));
         assert_eq!(answer["attempt"]["running"], true, "round {round}: {answer}");
@@ -295,8 +309,7 @@ fn ten_ends_by_force_leave_the_command_running_and_start_it_once() {
     assert_eq!(answer["attempt"]["used"]["highest"]["memory"], 8192, "{answer}");
     let answer = ask(&base, &stop(&of));
     assert_eq!((&answer["class"], &answer["attempt"]["end"]["by"]), (&"done".into(), &"an order".into()), "{answer}");
-    service.kill().unwrap();
-    service.wait().unwrap();
+    service.kill();
     let is = daemon.is();
     assert_eq!((is.starts, is.runs), (1, 1));
 }
