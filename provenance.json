@@ -1,6 +1,6 @@
 {
   "repository": "opensoft/openXfoundry-code",
-  "commit": "1c065c8a8cd61327aec661aebee4cbd5891e6b47",
+  "commit": "231c688906e394b4ab96cb36442d4166335eb6f4",
   "license": "Apache-2.0",
   "earlier_source": {
     "repository": "opensoft/openXfactory",
@@ -69,7 +69,7 @@
     },
     {
       "source": "src/openxfoundry/controls.py",
-      "sha256": "bcfee079358f4ed2ee2ddc0acd3707b2731f6a72dceda81acbbbccb28403f043",
+      "sha256": "796d7ad55779cf27ce650f028af67b80bd2e585a54923740bdec46926a20335b",
       "destination": "src/omnigate/rings/controls.py",
       "adapted": false
     },
@@ -1341,7 +1341,7 @@
     },
     {
       "source": "src/openxfoundry/read.mjs",
-      "sha256": "e08c653d0410dfd0b5f85c1622eb65fd676b197adaf8fcd2418f9d5369d5eb8f",
+      "sha256": "19b6ca5bff9c53282b33f8ed803256d3ad3440781e816f5a3ff7082cc6148f0b",
       "destination": "src/omnigate/rings/read.mjs",
       "adapted": false
     },
@@ -1401,7 +1401,7 @@
     },
     {
       "source": "tests/omnigate_rings/decisions.md",
-      "sha256": "ae607e1fa2a5edaa9ae3501a710641fe3fd5ee00defa3d55046d8e092205505f",
+      "sha256": "b03c9c2920f71494fd692559ded11bce3598167f87721a676ece352d61a38f79",
       "destination": "tests/rings/decisions.md",
       "adapted": false
     },
@@ -1533,7 +1533,7 @@
     },
     {
       "source": "tests/omnigate_rings/test_regressions.py",
-      "sha256": "3f5f47d1be1627b5d3a49c2c7b5443b2ad0eafa2a32f27b224cecd4a739f9a0d",
+      "sha256": "5ae7136e505b25a441f1d19e9bb31f2b488f8a10a405b8ce95ad106d1329bd2b",
       "destination": "tests/rings/test_regressions.py",
       "adapted": true
     },
