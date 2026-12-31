@@ -1,0 +1,33 @@
+# The programs on a machine that are written in Rust. omniKeeper, in .NET, is not one of them.
+[workspace]
+resolver = "3"
+members = ["messages", "manager", "supervisor", "observer"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+license-file = "../LICENSE"
+publish = false
+
+# Each library is pinned to one version. Cargo.lock pins everything below it with a checksum.
+# A new library needs a line in the plan of feature 010 first. It is added here with its first use.
+[workspace.dependencies]
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
+serde_json = "=1.0.158"
+sha2 = "=0.11.3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# A program that meets a fault of its own ends at once. It never goes on from a state that nobody planned.
+[profile.release]
+codegen-units = 1
+lto = true
+overflow-checks = true
+panic = "abort"
+strip = true

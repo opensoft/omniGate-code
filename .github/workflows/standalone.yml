@@ -68,3 +68,62 @@ jobs:
           name: omnigate-test-result
           path: ${{ runner.temp }}/omnigate-test-result.json
           if-no-files-found: error
+
+  # The programs on a machine that are written in Rust. Each has to be one file that needs no other library.
+  machine-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: machine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Get the pinned Rust and the pinned libraries
+        run: |
+          rustup toolchain install
+          cargo fetch --locked
+      - name: Check the layout and look for common mistakes
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --offline --workspace --all-targets -- -D warnings
+      - name: Run every test
+        run: cargo test --locked --offline --workspace
+      - name: Build omniSupervisor and the observer as one file each
+        run: |
+          cargo build --locked --offline --release --target x86_64-unknown-linux-musl -p supervisor -p observer
+          for program in omnisupervisor omniobserver; do
+            built="target/x86_64-unknown-linux-musl/release/$program"
+            file "$built" | grep -E 'static-pie linked|statically linked'
+            env -i "$built" --version
+          done
+
+  machine-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: machine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Get the pinned Rust and the pinned libraries
+        run: |
+          rustup toolchain install
+          cargo fetch --locked
+      - name: Run the tests of omniManager and of what it shares
+        run: |
+          cargo clippy --locked --offline -p messages -p manager --all-targets -- -D warnings
+          cargo test --locked --offline -p messages -p manager
+      - name: Build omniManager as one file
+        run: |
+          cargo build --locked --offline --release -p manager
+          built=target/release/omnimanager.exe
+          if grep -a -i -o -E '(vcruntime|msvcp|api-ms-win-crt)[a-z0-9_-]*\.dll' "$built"; then
+            echo "omniManager needs a library that a clean machine does not have"
+            exit 1
+          fi
+          "$built" --version

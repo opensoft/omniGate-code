@@ -1,0 +1,16 @@
+[package]
+name = "messages"
+description = "Exact bytes, digests, signatures and formats, shared by the programs on a machine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ed25519-dalek.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "manager"
+description = "omniManager: decides on a machine and answers to omniGate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "omnimanager"
+path = "src/main.rs"

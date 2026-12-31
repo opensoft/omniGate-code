@@ -1,0 +1,15 @@
+[package]
+name = "observer"
+description = "Counts the starts of containers beside Docker. For the combination test only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "omniobserver"
+path = "src/main.rs"
