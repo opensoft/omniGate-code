@@ -49,8 +49,8 @@ pub struct Left {
 pub struct Output {
     /// The text of its output file, or why that cannot be used.
     pub text: Result<String, String>,
-    /// The digest of what it printed.
-    pub log: String,
+    /// The digest of what it printed. `None` when that was more than the engine keeps.
+    pub log: Option<String>,
 }
 
 pub trait Engine: Sync {

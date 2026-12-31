@@ -1,0 +1,41 @@
+{
+  "Image": "sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+  "Entrypoint": ["/omni/omnisupervisor", "wait"],
+  "Cmd": ["/bin/sh", "-c", "echo printed; rev /in/brief > /out/answer"],
+  "User": "1000:1000",
+  "WorkingDir": "/",
+  "NetworkDisabled": true,
+  "Healthcheck": {"Test": ["NONE"]},
+  "Labels": {"omnigate.job": "job-1", "omnigate.number": "1"},
+  "HostConfig": {
+    "NetworkMode": "none",
+    "IpcMode": "none",
+    "CgroupnsMode": "private",
+    "ReadonlyRootfs": true,
+    "CapDrop": ["ALL"],
+    "SecurityOpt": ["no-new-privileges"],
+    "NanoCpus": 1000000000,
+    "Memory": 536870912,
+    "MemorySwap": 536870912,
+    "PidsLimit": 64,
+    "Ulimits": [{"Name": "msgqueue", "Hard": 0, "Soft": 0}],
+    "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+    "Init": false,
+    "LogConfig": {"Type": "json-file", "Config": {"max-size": "1m", "max-file": "2"}},
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/var/lib/omnisupervisor/attempts/1-job-1/omni",
+        "Target": "/omni",
+        "ReadOnly": true
+      },
+      {
+        "Type": "bind",
+        "Source": "/var/lib/omnisupervisor/attempts/1-job-1/in",
+        "Target": "/in",
+        "ReadOnly": true
+      },
+      {"Type": "bind", "Source": "/var/lib/omnisupervisor/outputs/1-job-1", "Target": "/out"}
+    ]
+  }
+}

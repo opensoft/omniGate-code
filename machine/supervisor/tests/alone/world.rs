@@ -327,7 +327,7 @@ impl Engine for World {
     }
 
     fn output(&self, _: &Attempt, _: &Value) -> Result<Output, Fault> {
-        self.ask("output", |things| Ok(Output { text: things.text.clone(), log: canonical::digest("printed") }))
+        self.ask("output", |things| Ok(Output { text: things.text.clone(), log: Some(canonical::digest("printed")) }))
     }
 }
 

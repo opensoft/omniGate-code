@@ -102,7 +102,7 @@
           }
         },
         "log": {
-          "description": "Comes with the output: the digest of the bytes that the command wrote to its standard output and its standard error, in the order in which this machine read them.",
+          "description": "Comes with the output: the digest of the bytes that the command wrote to its standard output and its standard error, in the order in which this machine read them. Missing when they were more than this machine keeps.",
           "type": "string",
           "pattern": "^sha256:[a-f0-9]{64}$"
         }

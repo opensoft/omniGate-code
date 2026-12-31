@@ -512,7 +512,9 @@ impl<E: Engine, H: Host, D: Disk> Supervisor<E, H, D> {
                     Err(why) => json!({"unusable": words(&why)}),
                 };
                 more.insert("output".to_owned(), output);
-                more.insert("log".to_owned(), log.into());
+                if let Some(log) = log {
+                    more.insert("log".to_owned(), log.into());
+                }
             }
         }
         slot.map(drop)
