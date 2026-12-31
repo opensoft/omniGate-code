@@ -319,12 +319,20 @@ def test_the_answer_to_a_journal_says_that_its_proofs_can_count_later(world):
     machine.close(entry)
     w.restore(saved)
     machine.health()
-    for _ in range(2):      # before the comparison and after it
+    for _ in range(2):      # it is repeated while its answer may be lost
         said = machine.send_journal()
         assert (said["proof"], said["later"]) == (False, True)
-        w.work(2)
-    other = next(m for m in w.machines.values() if m is not machine)
-    assert "proof" not in other.send_journal()
+    w.work(2)
+    assert "proof" not in machine.send_journal(), "nothing is compared any more, so nobody has to wait for it"
+
+
+def test_a_journal_that_nobody_asked_for_promises_nothing_about_its_proofs(world):
+    w = world()
+    job, machine, entry = running(w)
+    machine.close(entry)
+    said = machine.send_journal()
+    assert said["class"] == "accepted" and not {"proof", "later"} & set(said)
+    assert machine.report_end(entry)["proof"] is True
 
 
 @scenario("A command fails without an output")

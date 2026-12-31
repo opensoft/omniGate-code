@@ -344,9 +344,25 @@ def _():
     closing.counted = lambda how: {"proof": True}
 
 
-@broken("any-denial", "test_closing.py::test_a_proof_that_contradicts_itself_closes_nothing[released-more0]", "believes a machine that contradicts itself")
+@broken("any-denial", "test_closing.py::test_a_proof_that_contradicts_itself_closes_nothing[more0]", "believes a machine that contradicts itself")
 def _():
     closing.contradicts = lambda proof: False
+
+
+@broken("second-word", "test_closing.py::test_a_proof_that_contradicts_itself_closes_nothing[more1]", "believes a machine that leaves its contradiction out the second time")
+def _():
+    real = closing.denied
+    closing.denied = lambda attempt, lost: real(attempt and attempt | {"may_have_started": False}, lost)
+
+
+@broken("any-words", "test_closing.py::test_words_about_a_permit_that_was_never_redeemed_do_not_keep_it_from_expiring[ended-more0]", "holds an attempt that never got its input")
+def _():
+    closing.doubt = lambda svc, tx, attempt, lost: attempt and closing.hold(svc, tx, attempt, "a contradiction")
+
+
+@broken("line-end", "test_formats.py::test_nothing_may_follow_a_name_or_a_digest[\\n]", "takes a name with a line end after it")
+def _():
+    formats.Format = formats.Draft202012Validator
 
 
 @broken("forgotten-start", "test_last_word.py::test_a_denied_start_of_an_attempt_that_was_lost_completely", "forgets a start that only a journal shows")

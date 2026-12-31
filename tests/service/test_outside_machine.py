@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import resource
 import signal
 import subprocess
 import sys
@@ -12,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from testkit import ending
+
 scenario = pytest.mark.scenario
 ROOT = Path(__file__).parents[2]
 
@@ -19,10 +22,10 @@ ROOT = Path(__file__).parents[2]
 class Kit:
     """`python -m testkit --serve`, as a tester would start it."""
 
-    def __init__(self, folder, *more):
+    def __init__(self, folder, *more, address="127.0.0.1:0"):
         self.folder = folder
         self.program = subprocess.Popen(
-            [sys.executable, "-m", "testkit", "--serve", "127.0.0.1:0", "--folder", str(folder / "out"), "--result", str(folder / "result.json"), *more],
+            [sys.executable, "-m", "testkit", "--serve", address, "--folder", str(folder / "out"), "--result", str(folder / "result.json"), *more],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=ROOT,
         )
         self.said = json.loads(self.program.stdout.readline() or self.fail())
@@ -139,17 +142,18 @@ def listening(pids):
     return found
 
 
-def test_nothing_but_the_wire_has_an_address(tmp_path):
-    kit = Kit(tmp_path)
+@pytest.mark.parametrize("address", ["127.0.0.1", "127.0.0.2", "localhost"])
+def test_nothing_but_the_wire_has_an_address(tmp_path, address):
+    kit = Kit(tmp_path, address=address + ":0")
     try:
         pids = below(kit.program) + [kit.said["postgresql"]]
         host, port = kit.said["listens"].removeprefix("http://").split(":")
-        assert listening(pids) == [(host, int(port))]
+        assert host == address and listening(pids) == [(address.replace("localhost", "127.0.0.1"), int(port))]
     finally:
         kit.end()
 
 
-@pytest.mark.parametrize("how", ["TERM", "HUP", "INT"])
+@pytest.mark.parametrize("how", ["TERM", "HUP", "INT", "QUIT", "USR1", "PWR"])
 def test_a_kit_that_is_asked_to_end_leaves_nothing_behind(tmp_path, how):
     kit = Kit(tmp_path)
     folders, database = [Path(one) for one in kit.said["folders"]], kit.said["postgresql"]
@@ -162,8 +166,39 @@ def test_a_kit_that_is_asked_to_end_leaves_nothing_behind(tmp_path, how):
     assert not Path(f"/proc/{database}").exists()
 
 
+def test_every_signal_that_would_end_the_kit_is_answered():
+    """All but the two that nothing can answer, and those of a crash."""
+    code = "import os, signal, sys\nsignal.signal(int(sys.argv[1]), signal.SIG_DFL)\nos.kill(os.getpid(), int(sys.argv[1]))\nsignal.sigtimedwait([], 0.2)"
+    known = [one for one in signal.valid_signals() if int(one) < signal.SIGRTMIN and one not in (signal.SIGSTOP, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU)]
+    tried = {one: subprocess.Popen([sys.executable, "-c", code, str(int(one))], preexec_fn=no_core, stderr=subprocess.DEVNULL) for one in known if one != signal.SIGKILL}
+    ends = {one for one, program in tried.items() if program.wait(30) != 0}
+    crash = {signal.SIGABRT, signal.SIGBUS, signal.SIGFPE, signal.SIGILL, signal.SIGSEGV, signal.SIGSYS, signal.SIGTRAP}
+    ignored = {signal.SIGPIPE, signal.SIGXFSZ}      # Python does that by itself
+    assert ends - crash - ignored == set(ending.ASKED)
+
+
+def no_core():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
+def test_the_kit_leaves_no_copy_of_its_memory(tmp_path):
+    kit = Kit(tmp_path)
+    try:
+        limits = Path(f"/proc/{kit.program.pid}/limits").read_text().splitlines()
+        assert next(line.split()[4] for line in limits if line.startswith("Max core file size")) == "0"
+    finally:
+        kit.end()
+
+
 # The kit with another folder for its keys, so that this test sees only its own ones.
 ELSEWHERE = "import sys; from pathlib import Path; from testkit import world; world.MEMORY = Path({!r}); from testkit.__main__ import main; sys.exit(main())"
+
+
+def said(file):
+    try:
+        return file.read_text(errors="replace")
+    except OSError:     # it has ended
+        return ""
 
 
 def test_a_kit_that_is_asked_to_end_while_it_starts_leaves_nothing_behind(tmp_path):
@@ -179,7 +214,20 @@ def test_a_kit_that_is_asked_to_end_while_it_starts_leaves_nothing_behind(tmp_pa
         for program in programs:
             program.communicate(timeout=60)
         assert not list(Path(shown).iterdir())
+        assert not [one for one in Path("/proc").glob("[0-9]*/cmdline") if shown in said(one)], "a PostgreSQL still runs"
     assert not [out for out in tmp_path.glob("out-*") if list(out.iterdir())]
+
+
+def test_the_made_up_machine_ends_when_the_kit_has_ended(tmp_path):
+    kit = Kit(tmp_path)
+    setup = tmp_path / "machine.json"
+    setup.write_bytes((tmp_path / "out/machine.json").read_bytes())
+    kit.end()
+    done = subprocess.run(
+        [sys.executable, "-m", "testkit.alone", "--setup", str(setup), "--starts", str(tmp_path / "starts"), "--patience", "0.5"],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    assert done.returncode == 3 and "nobody has answered" in done.stderr
 
 
 def test_a_wrong_set_up_file_is_named(tmp_path):

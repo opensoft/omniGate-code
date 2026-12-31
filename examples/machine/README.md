@@ -41,7 +41,7 @@ order:
 
 | What the answer says | What it means |
 | --- | --- |
-| `class` is `other journal mark` | The service did nothing. When `journal` stands in your journal, name it as `known` and repeat the call. Otherwise you were set back |
+| `class` is `other journal mark` | The service did nothing. When `journal` is null, the service has no journal mark from you: that is the beginning of your journal. Name what `journal` says as `known` and repeat the call, also when it stands in your journal. When it is neither, you were set back |
 | `malformed` | The call itself is wrong. A repeat does not help |
 | `class` is `no effect, send again` | Nothing happened. Repeat the call after a pause |
 | `class` is `unknown effect` | It may have happened. Repeat the call |
@@ -57,6 +57,8 @@ order:
 - **After `choose again`,** look at `choice_at_fault`. When it is true, show another copy. When it is
   false, show the same one again. Each time the one-time value is new. At `choices_left` 0, return
   the permit.
+- **To `journal`,** a `proof` of false only says that a comparison is still to come. Do not send the
+  journal again for that. Send each proof by itself with `ended` until it counts.
 - **The journal mark:** only status 200 shows that the service has your newest one. After any other
   answer go on naming the one that you knew before. When the service has a newer one, it says so.
 

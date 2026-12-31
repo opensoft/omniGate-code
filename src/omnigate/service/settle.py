@@ -122,7 +122,7 @@ def show(svc, who, said):
             "confirm": row["confirm"], "ended": row["ended"], "facts": row["request"] and row["request"]["record"]["facts"],
             "attempts": rows.all(
                 "SELECT number, machine, state, held, closed, worker, copy, signout, allowed, started, proof, clean, ending, "
-                "lists, rebuilt, (allowed IS NOT NULL OR started IS NOT NULL OR EXISTS (SELECT 1 FROM listed l WHERE l.job = a.job "
+                "lists, rebuilt, (a.may_have_started OR allowed IS NOT NULL OR started IS NOT NULL OR EXISTS (SELECT 1 FROM listed l WHERE l.job = a.job "
                 "AND l.number = a.number AND l.machine = a.machine AND l.may_have_started)) AS may_have_started "
                 "FROM attempts a WHERE job = %s ORDER BY number", job,
             ),

@@ -4,11 +4,12 @@ Each is taken from the draft source rules at the revisions that the ratified cha
 records. Nothing outside omniGate may rely on them.
 """
 
+import re
 from datetime import datetime
 from functools import lru_cache
 from importlib.resources import files
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from referencing import Registry, Resource
 
 from .. import canonical
@@ -23,6 +24,15 @@ def there_is(moment):
     return not isinstance(moment, str) or bool(datetime.fromisoformat(moment))
 
 
+def whole(validator, pattern, item, schema):
+    """A pattern is about the whole text. Python's own `$` would let a line end after it through."""
+    if validator.is_type(item, "string") and not re.fullmatch(pattern, item):
+        yield ValidationError(f"{item!r} does not match {pattern!r}")
+
+
+Format = validators.extend(Draft202012Validator, {"pattern": whole})
+
+
 def load(name):
     return canonical.read(files(__package__).joinpath(name + ".json").read_bytes())
 
@@ -35,8 +45,8 @@ def named(uri):
 @lru_cache(maxsize=None)
 def schema(name):
     found = load(name)
-    Draft202012Validator.check_schema(found)
-    return Draft202012Validator(found, registry=Registry(retrieve=named), format_checker=DATES)
+    Format.check_schema(found)
+    return Format(found, registry=Registry(retrieve=named), format_checker=DATES)
 
 
 def problem(name, item):

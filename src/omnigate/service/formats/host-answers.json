@@ -445,7 +445,7 @@
               "type": "array",
               "items": {"$ref": "#/$defs/standing"}
             },
-            "proof": {"description": "The journal holds a proof. It does not count before the comparison.", "const": false},
+            "proof": {"description": "The journal holds a proof that waits for the comparison after a recovery. Do not send the journal again for that. Send the proof by itself with ended until it counts.", "const": false},
             "later": {"$ref": "#/$defs/later"}
           }
         },

@@ -101,7 +101,7 @@ The kit then takes one order in each line, for example `job hello` or
 `at after input lose`. `help` lists them all, and `end` stops the test.
 
 To see it work without a real machine, start the made-up one in a second
-terminal. It ends after one job:
+terminal. It ends after one job, or when nobody has answered for five minutes:
 
 ```sh
 python -m testkit.alone --setup out/machine.json --starts starts.jsonl --jobs 1
@@ -125,9 +125,10 @@ python -m testkit.alone --setup out/machine.json --starts starts.jsonl --jobs 1
 
 The kit listens on the address that you name and on no other. The service and the
 made-up factory wait behind files in a private folder. When the test ends, also
-with Ctrl+C or `kill`, everything but the result is deleted. After `kill -9` two
-folders remain, the first one with keys of the test, and PostgreSQL runs on. The
-first line that the kit writes names all three.
+with Ctrl+C or `kill`, everything but the result is deleted. After `kill -9` or a
+crash of the kit, two folders and the files in `out` remain, with keys of the
+test, and PostgreSQL runs on. The first line that the kit writes names the
+folders and PostgreSQL.
 
 The result counts what passed on the wire. When `calls_without_an_answer` is not
 0, the service may have released more input than was counted.

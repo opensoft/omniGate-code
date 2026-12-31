@@ -96,8 +96,8 @@
         "addresses": {"$ref": "#/$defs/names"}, "scope": {"$ref": "#/$defs/id"}, "command": {"$ref": "#/$defs/digest"},
         "inputs": {"type": "object", "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"$ref": "#/$defs/digest"}},
         "output": {
-          "description": "The text that the command left. Send its content whenever the whole call fits into one request. An output that does not fit there is a failure of the command, and the result then carries none.",
-          "type": "object", "additionalProperties": false, "required": ["digest"],
+          "description": "The text that the command left. When the whole call with it does not fit into one request, the command has failed, and the result carries no output.",
+          "type": "object", "additionalProperties": false, "required": ["digest", "content"],
           "properties": {
             "digest": {"description": "Of the UTF-8 bytes of the content.", "$ref": "#/$defs/digest"},
             "content": {"description": "Counted in Unicode code points.", "type": "string", "maxLength": 1000000}

@@ -220,15 +220,17 @@ def test_an_alert_is_repeated_and_nothing_else_happens(world):
 USED = {"seconds": 3, "cpu_ms": 900, "peak_memory": 4096}
 
 
-@pytest.mark.parametrize("more", [
+CONTRADICTIONS = [
     {"command": "ran"}, {"command": "may have run"}, {"ended_by": "its own end"}, {"used": USED},
     {"command": "ran", "input_received": True},
-])
-@pytest.mark.parametrize("point", [placed, released])
-def test_a_proof_that_contradicts_itself_closes_nothing(world, point, more):
+]
+
+
+@pytest.mark.parametrize("more", CONTRADICTIONS)
+def test_a_proof_that_contradicts_itself_closes_nothing(world, more):
     """It says that the work never started, and also what its command did."""
     w = world()
-    job, machine, entry = point(w)
+    job, machine, entry = released(w)
     said = machine.report_end(entry, machine.never() | more)
     assert (said["proof"], said.get("later")) == (False, False)
     w.health()
@@ -236,18 +238,58 @@ def test_a_proof_that_contradicts_itself_closes_nothing(world, point, more):
     row = attempt(w, job)
     assert (row["state"], row["proof"], freed(w, job)) == ("held", None, 0) and "says that the work never started" in row["held"]
     assert len(w.attempts(job)) == 1, "no further attempt without a decision and a new approval"
-    # The right proof still counts.
+    # A denial without those words comes too late. Whoever decides sees that the command may have started.
+    said = machine.report_end(entry, machine.never())
+    w.work(3)
+    assert (said["proof"], said.get("later")) == (False, False)
+    assert (attempt(w, job)["state"], freed(w, job), len(w.attempts(job))) == ("held", 0, 1)
+    assert w.decide("show", job=job)[1]["attempts"][0]["may_have_started"] is True
+    # The right proof still counts, and it cannot be taken back.
     assert machine.report_end(entry, machine.ended(command="ran"))["proof"] is True
+    assert machine.report_end(entry, machine.never())["proof"] is False
     assert (attempt(w, job)["state"], freed(w, job)) == ("held", 1)
 
 
-def test_a_returned_permit_with_a_proof_that_contradicts_itself(world):
+def test_work_that_left_something_behind_cannot_become_work_that_never_started(world):
+    w = world()
+    job, machine, entry = released(w)
+    assert machine.report_end(entry, machine.ended(nothing_remains=False))["proof"] is True and freed(w, job) == 0
+    assert machine.report_end(entry, machine.never())["proof"] is False
+    w.work(2)
+    assert (attempt(w, job)["state"], freed(w, job), len(w.attempts(job))) == ("held", 0, 1)
+
+
+@pytest.mark.parametrize("how, more", [
+    *(("ended", more) for more in CONTRADICTIONS),
+    *(("return", more) for more in [*CONTRADICTIONS, {"input_received": True}, {"what": "ended"}]),
+])
+def test_words_about_a_permit_that_was_never_redeemed_do_not_keep_it_from_expiring(world, how, more):
+    """The service's own records show that no input was released, whatever the machine says."""
     w = world()
     job, machine, entry = placed(w)
-    status, said = machine.give_back(entry, proof=machine.never() | {"command": "ran"})
-    assert status == 422 and (said["proof"], said["later"]) == (False, False)
+    proof = machine.never() | more
+    said = machine.report_end(entry, proof) if how == "ended" else machine.give_back(entry, proof=proof)[1]
+    assert (said["proof"], said["later"]) == (False, False)
+    row = attempt(w, job)
+    assert (row["state"], row["proof"], row["ending"], freed(w, job)) == ("open", None, None, 0)
+    w.wait(900)
+    assert w.attempts(job)[0]["closed"] == "never started" and freed(w, job) == 1
+    w.health()
     w.work(2)
-    assert len(w.attempts(job)) == 1 and attempt(w, job)["state"] == "held"
+    assert len(w.attempts(job)) == 2, "the approval still allows a further attempt"
+
+
+def test_such_words_count_when_a_recovery_may_have_lost_a_redemption(world):
+    w = world()
+    job, machine, entry = placed(w)
+    saved = w.backup()
+    w.job()
+    w.restore(saved)
+    machine.health()
+    status, said = machine.give_back(entry, proof=machine.never() | {"command": "ran"})
+    assert status == 422 and said["proof"] is False
+    row = attempt(w, job)
+    assert row["state"] == "held" and row["may_have_started"] is True and freed(w, job) == 0
 
 
 def test_a_proof_may_say_that_the_command_did_not_run(world):

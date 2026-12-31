@@ -5,6 +5,7 @@ from threading import Thread
 import pytest
 from psycopg.errors import IntegrityError
 
+from omnigate.service.identity import sign
 from testkit.world import executor
 from testkit.steps import placed
 
@@ -336,6 +337,28 @@ def test_a_repeat_of_a_refused_choice_gets_the_same_refusal(world):
         assert machine.redeem(entry, wrong, nonce="n-1") == first
     assert machine.redeem(entry, machine.choose(entry, executor=executor("y")), nonce="n-1")["do"] == "stop"
     assert machine.redeem(entry, machine.choose(entry), nonce="n-2")["do"] == "ask again"
+
+
+def test_a_repeat_gets_the_same_refusal_also_after_another_one(world):
+    w = world({"limits": {"choices": 3}})
+    _, machine, entry = ready(w)
+    wrong = [machine.choose(entry, executor=executor(name)) for name in "xy"]
+    said = [machine.redeem(entry, choice, nonce=f"n-{n}") for n, choice in enumerate(wrong)]
+    assert [one["choices_left"] for one in said] == [2, 1]
+    assert [machine.redeem(entry, choice, nonce=f"n-{n}") for n, choice in enumerate(wrong)] == said
+    assert machine.redeem(entry, machine.choose(entry), nonce="n-2")["do"] == "ask again"
+
+
+@pytest.mark.parametrize("change", [{"lease": "lease-m1-0"}, {"more": 1}, {"at": None}, "no lease"])
+def test_a_first_choice_with_another_host_proof_gets_the_order_to_stop(world, change):
+    """A repeat could not help, because the machine has only one lease and one way to write a proof."""
+    w = world()
+    job, machine, entry = ready(w)
+    body = {"host": machine.name, "lease": machine.setup["lease"]["lease"], "permit": entry["permit"]["body"]["permit"], "nonce": "n-1", "at": w.clock.now()}
+    body = {k: v for k, v in body.items() if k != "lease"} if change == "no lease" else body | change
+    said = machine.redeem(entry, nonce="n-1", proof=body | {"signature": sign(machine.key, body)})
+    assert said["do"] == "stop" and w.attempts(job)[0]["choice"] is None
+    assert machine.redeem(entry, nonce="n-2")["do"] == "ask again", "the permit itself is still good"
 
 
 # The sign-out

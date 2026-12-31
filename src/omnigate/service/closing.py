@@ -185,14 +185,31 @@ def told_of(proof):
     return {name: proof[name] for name in ("ended_by", "command", "used") if name in proof} or None
 
 
+def doubt(svc, tx, attempt, lost):
+    """A machine denied its start and described it too. No later denial counts after that.
+
+    While no input can have left, the service's own records show that nothing started. Then such
+    words change nothing, and the permit can still expire unused.
+    """
+    if lost:
+        tx.set("listed", {"job": lost["job"], "number": lost["number"], "machine": lost["machine"]}, may_have_started=True)
+    if attempt and not unused(tx, attempt):
+        tx.set("attempts", key(attempt), may_have_started=True)
+        hold(svc, tx, attempt, "the machine says that the work never started, and also what its command did")
+
+
 def denied(attempt, lost):
     """Why a proof that the work never started cannot be true, as far as anything here shows."""
     if attempt and attempt["allowed"]:
         return "the service had said to go on with the start"
     if attempt and attempt["started"]:
         return "the machine reported a start before"
+    if attempt and attempt["may_have_started"]:
+        return "the machine had said what its command did"
+    if "ended" in ((attempt or {}).get("proof"), (lost or {}).get("proof")):
+        return "the machine had proven that the work ended"
     if lost and lost["may_have_started"]:
-        return "the machine's journal shows a start that the database has lost"
+        return "the machine's journal or its own words show a start that the database has lost"
     return None
 
 
@@ -206,8 +223,8 @@ def prove(svc, tx, machine, job, number, proof):
     lost = listed_of(tx, job, number, machine)
     if shown is None:
         tx.event("no proof", machine, job, number, machine, proof=proof)
-        if attempt and contradicts(proof):
-            hold(svc, tx, attempt, "the machine says that the work never started, and also what its command did")
+        if contradicts(proof):
+            doubt(svc, tx, attempt, lost)
         return "no"
     keep_for_comparison(tx, machine, job, number, proof)
     if attempt is None and lost is None:
@@ -218,13 +235,14 @@ def prove(svc, tx, machine, job, number, proof):
     if why:
         tx.event("no proof", machine, job, number, machine, proof=proof, why=why)
         if attempt:
-            hold(svc, tx, attempt, "the machine says that the work never started, but the start was allowed, so it may have started")
+            hold(svc, tx, attempt, f"the machine says that the work never started, but {why}, so it may have started")
         return "no"
     ending = told_of(proof)
     tx.event("proof", machine, job, number, machine, what=how, clean=clean, ending=ending)
     if lost:
         spot_ = {"job": job, "number": number, "machine": machine}
-        lost = tx.set("listed", spot_, ending=lost["ending"] or ending)
+        ran = proof.get("command", "did not run") != "did not run"
+        lost = tx.set("listed", spot_, ending=lost["ending"] or ending, may_have_started=lost["may_have_started"] or ran)
         if clean and lost["proof"] in (None, "checked"):
             unblocked(tx, tx.set("listed", spot_, proof=how))
     if attempt:

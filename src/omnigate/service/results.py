@@ -113,7 +113,7 @@ def differs(attempt, record, body):
     if set(record.get("evidence", [])) - set(body["evidence"]):
         wrong.append("required evidence is missing")
     output = body["output"]
-    if "content" in output and canonical.digest(output["content"]) != output["digest"]:
+    if canonical.digest(output["content"]) != output["digest"]:
         wrong.append("the output does not have its digest")
     return wrong
 

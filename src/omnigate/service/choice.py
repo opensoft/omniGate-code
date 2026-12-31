@@ -6,6 +6,7 @@ it gets the input or is told to stop.
 
 from . import authority, closing, moments, placement, rules
 from .answers import Conflict, Forbid, Refuse
+from .formats import problem
 from .identity import signed
 from .ports import Refused, Silent, Stranger
 
@@ -31,7 +32,7 @@ def redeem(svc, who, said):
         note(svc, "refused permit", machine, job, number, why=answer.body["reason"])
         raise
     except Repeated as earlier:
-        return earlier.answer(svc)
+        return earlier.answer
     facts = authority.gather(svc, row, machine, attempt["ring"], attempt["profile"], choice)
     # Before the sign-out is given, a "no" would only be old news by the time it counts.
     standing = confirmed(svc, attempt) if attempt["signout"] == "given" else None
@@ -44,12 +45,9 @@ def redeem(svc, who, said):
 class Repeated(Exception):
     """This choice was refused before. The machine gets the same answer again."""
 
-    def __init__(self, choice, counted):
+    def __init__(self, choice):
         super().__init__()
-        self.choice, self.counted = choice, counted
-
-    def answer(self, svc):
-        return refusal(svc, self.choice["reason"], self.choice["counted"], self.counted)
+        self.answer = refusal(choice["reason"], choice["counted"], choice["choices_left"])
 
 
 def note(svc, kind, machine, job, number, **body):
@@ -85,7 +83,7 @@ def usable(rows, at, machine, body, nonce, choice, starting=False):
     if earlier and earlier["choice"] != choice:
         raise Conflict("this one-time value was used with another choice", **stop)
     if earlier and not earlier["accepted"]:
-        raise Repeated(earlier, used_up(rows, body["permit"]))
+        raise Repeated(earlier)
     if attempt["choice"] and not earlier:
         used = closing.redeemed(rows, attempt)
         raise Conflict("the permit was redeemed before" if used else "a choice was accepted before", **stop)
@@ -108,11 +106,12 @@ def proof(svc, machine, body, nonce, shown):
     stop = {"do": "stop"}
     if not shown or any(shown.get(k) != v for k, v in (("host", machine), ("permit", body["permit"]), ("nonce", nonce))):
         raise Forbid("the host proof is missing or names something else", **stop)
+    wrong = problem("host-proof", shown)
+    if wrong:
+        raise Forbid(f"the host proof has another form: {': '.join(wrong)}", **stop)
+    age = moments.age(shown["at"], svc.clock.now())
     try:
-        age = moments.age(shown["at"], svc.clock.now())
         real = svc.enrollment.genuine(shown)
-    except (KeyError, TypeError, ValueError) as fault:
-        raise Forbid("the host proof has no usable time", **stop) from fault
     except (Silent, Stranger, Refused) as fault:
         raise Refuse(f"the host proof cannot be checked ({fault})", **stop) from fault
     if not -moments.EARLY <= age <= svc.settings.limits["proof_seconds"]:
@@ -129,14 +128,8 @@ def confirmed(svc, attempt):
         return None
 
 
-def used_up(rows, permit):
-    """How many choices for this permit were refused because of the choice itself."""
-    return rows.one("SELECT count(*) AS n FROM choices WHERE permit = %s AND counted", permit)["n"]
-
-
-def refusal(svc, why, fault, counted):
+def refusal(why, fault, left):
     """`fault` says whether the choice itself was the cause. Only then does another copy help."""
-    left = max(0, svc.settings.limits["choices"] - counted)
     return {"do": "choose again", "class": "refused", "reason": why, "choice_at_fault": fault, "choices_left": left}
 
 
@@ -201,7 +194,7 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
             tx.event("refused permit", machine, job, number, machine, why=answer.body["reason"])
             return answer
         except Repeated as earlier:
-            return earlier.answer(svc)
+            return earlier.answer
         row = tx.one("SELECT * FROM jobs WHERE job = %s", job)
         if attempt["choice"] is None:
             return choose(svc, tx, row, attempt, body, nonce, choice, shown, facts)
@@ -230,27 +223,30 @@ def decide(svc, machine, body, nonce, choice, shown, facts, signout):
 def choose(svc, tx, job, attempt, body, nonce, choice, shown, facts):
     """Accept the choice or refuse it. Only a fault of the choice itself uses one up."""
     machine, permit = attempt["machine"], body["permit"]
-    count = used_up(tx, permit)
-    most = svc.settings.limits["choices"]
-    if count >= most:
-        tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=["no choice is left"])
-        return Refuse("no choice is left for this permit", do="stop", choice_at_fault=False)
-    if not closing.place_stands(tx, attempt):
-        why = "the place on the machine no longer stands"
-        tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=[why])
-        return Refuse(why, do="stop", choice_at_fault=False)
+    used = tx.one("SELECT count(*) AS n FROM choices WHERE permit = %s AND counted", permit)["n"]
+    left, over = svc.settings.limits["choices"] - used, None
+    if left <= 0:
+        over = "no choice is left for this permit"
+    elif not closing.place_stands(tx, attempt):
+        over = "the place on the machine no longer stands"
+    elif facts.lease and shown["lease"] != facts.lease["lease"]:
+        over = "the host proof names another lease"
+    if over:    # no other choice and no repeat can help
+        tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=[over])
+        return Refuse(over, do="stop", choice_at_fault=False)
     outside = ["launches are frozen"] if tx.run["frozen"] else standing(svc, tx, tx.at, job, attempt, facts, shown)
     wrong = outside or unfit(svc, tx, tx.at, machine, attempt, choice, facts)
     counted = bool(wrong) and not outside
+    left -= counted
     tx.add(
         "choices", permit=permit, nonce=nonce, choice=choice, accepted=not wrong, counted=counted,
-        reason="; ".join(wrong) or None, at=tx.at,
+        reason="; ".join(wrong) or None, choices_left=left if wrong else None, at=tx.at,
     )
     if wrong:
         tx.event("choice refused", machine, *closing.key(attempt).values(), machine, why=wrong, choice=choice)
-        if counted and count + 1 >= most:
+        if counted and not left:
             closing.turned_down(tx, attempt, "the machine used up its choices")
-        return refusal(svc, "; ".join(wrong), counted, count + counted)
+        return refusal("; ".join(wrong), counted, left)
     tx.set("attempts", closing.key(attempt), choice=choice, worker=choice["worker"], copy=choice["copy"], signout="asked")
     tx.add("taken", job=attempt["job"], number=attempt["number"], worker=choice["worker"], copy=choice["copy"])
     tx.send(
@@ -328,7 +324,8 @@ def give_back(svc, who, said):
             answer = Refuse("the input was already released", **closing.counted("no"))
         elif (closing.genuine(said["proof"]) or [None])[0] != "never started":
             tx.event("return refused", machine, job, number, machine, why="no proof")
-            closing.prove(svc, tx, machine, job, number, said["proof"])     # it counts for nothing, and may hold the attempt
+            if closing.contradicts(said["proof"]):
+                closing.doubt(svc, tx, attempt, closing.listed_of(tx, job, number, machine))
             answer = Refuse("the proof does not show that the work never started and never will", **closing.counted("no"))
         else:
             if attempt["state"] != "closed":

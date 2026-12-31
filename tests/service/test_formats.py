@@ -176,3 +176,14 @@ def test_an_answer_in_another_form_is_noticed(world, operation, change):
     assert w.fitting(operation, 200, said[operation])
     with pytest.raises(AssertionError, match="does not have its format"):
         w.fitting(operation, 200, said[operation] | change)
+
+
+@pytest.mark.parametrize("more", ["\n", "\n\n", " ", "\r"])
+def test_nothing_may_follow_a_name_or_a_digest(more):
+    """Python's own patterns let one line end through. Then two texts would mean the same thing."""
+    digest = "sha256:" + "a" * 64
+    for name, right, wrong in (
+        ("host", {"permit": {"job": "job-1", "number": 1}}, {"permit": {"job": "job-1" + more, "number": 1}}),
+        ("host-call", {"call": {}, "marks": {"newest": digest, "known": None}}, {"call": {}, "marks": {"newest": digest + more, "known": None}}),
+    ):
+        assert formats.problem(name, right) is None and "this has the wrong form" in (formats.problem(name, wrong) or ())

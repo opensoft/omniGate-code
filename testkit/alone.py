@@ -1,7 +1,8 @@
 """The made-up machine as a program of its own: `python -m testkit.alone --setup FILE --starts FILE`.
 
 It knows its set-up file and what the service answers, and nothing else. Each start is one line in the
-file of starts. It takes one job after the other until it is ended, or until `--jobs` have ended.
+file of starts. It takes one job after the other until it is ended, until `--jobs` have ended, or until
+nobody has answered for `--patience` seconds.
 """
 
 import argparse
@@ -54,9 +55,9 @@ def over(url, token, seconds=30):
     return send
 
 
-def work(machine, jobs=None, every=1.0, pause=0.1):
+def work(machine, jobs=None, every=1.0, pause=0.1, patience=float("inf")):
     """One slot: report health, take a launch, and go on with it until its end is reported."""
-    entry, ended, reported = None, 0, 0.0
+    entry, ended, reported, heard = None, 0, 0.0, time.monotonic()
     while jobs is None or ended < jobs:
         try:
             if machine.gone:
@@ -74,8 +75,10 @@ def work(machine, jobs=None, every=1.0, pause=0.1):
                 entry = machine.take()
             elif machine.go_on(entry):
                 entry, ended = None, ended + 1
+            heard = time.monotonic()
         except Lost:
-            pass
+            if time.monotonic() - heard > patience:
+                raise
         time.sleep(pause)
     return ended
 
@@ -86,6 +89,7 @@ def main(argv=None):
     parser.add_argument("--starts", required=True, help="where to write down each start")
     parser.add_argument("--jobs", type=int, help="end after this many attempts")
     parser.add_argument("--every", type=float, default=1.0, help="seconds between two health reports")
+    parser.add_argument("--patience", type=float, default=300, help="end when nobody has answered for so many seconds")
     given = parser.parse_args(argv)
     setup = canonical.read(Path(given.setup).read_bytes())
     wrong = formats.problem("machine", setup)
@@ -93,7 +97,11 @@ def main(argv=None):
         print(f"the machine did not start: {wrong[0]}: {wrong[1]}", file=sys.stderr)
         return 2
     machine = Machine(setup, over(setup["service"]["url"], setup["machine"]["token"]), moments.System(), Starts(given.starts))
-    work(machine, given.jobs, given.every)
+    try:
+        work(machine, given.jobs, given.every, patience=given.patience)
+    except Lost:
+        print(f"nobody has answered at {setup['service']['url']} for {given.patience:g} seconds", file=sys.stderr)
+        return 3
     return 0
 
 

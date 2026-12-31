@@ -256,7 +256,11 @@ def test_a_result_that_cannot_be_kept_is_refused_and_noted(world):
     said = machine.report_result(entry)
     assert said["class"] == "refused" and "NUL" in said["reason"]
     assert w.events("unusable request")[0]["who"] == machine.name and attempt(w, job)["state"] == "open"
-    del entry["result"]["output"]["content"]
+    text = "a b"
+    entry["result"]["output"] = {"digest": canonical.digest(text)}
+    said = machine.report_result(entry)
+    assert (said["class"], said["field"]) == ("refused", "result.output.content"), "nobody could check that digest"
+    entry["result"]["output"]["content"] = text
     assert machine.report_result(entry)["result"] == "waiting"
 
 

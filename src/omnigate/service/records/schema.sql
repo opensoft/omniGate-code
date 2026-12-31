@@ -78,6 +78,7 @@ CREATE TABLE attempts (
     allowed moment,                             -- the service said to go on with the start
     asked text,                                 -- a digest of that report, to tell the same one from another
     started moment,
+    may_have_started boolean NOT NULL DEFAULT false,    -- the machine denied its start and described it too
     contact moment,
     covered moment,                             -- the end of the last signed copy of the worker record
     proof text CHECK (proof IN ('ended', 'never started')),
@@ -115,6 +116,7 @@ CREATE TABLE choices (
     accepted boolean NOT NULL,
     counted boolean NOT NULL,                   -- refused because of the choice itself
     reason text,
+    choices_left integer,                       -- as the refusal said it, because a repeat gets the same one
     at moment NOT NULL,
     PRIMARY KEY (permit, nonce),
     CHECK (accepted = (reason IS NULL)),
@@ -172,7 +174,7 @@ CREATE TABLE listed (
     lost text NOT NULL,                         -- the whole attempt, or the steps that it lost
     proof text CHECK (proof IN ('ended', 'never started', 'checked')),
     out boolean NOT NULL DEFAULT true,          -- the factory still shows a sign-out
-    may_have_started boolean NOT NULL DEFAULT false,    -- the machine's journal shows a start
+    may_have_started boolean NOT NULL DEFAULT false,    -- the machine's journal or its own words show a start
     ending jsonb,
     PRIMARY KEY (job, number, machine),
     FOREIGN KEY (job, under) REFERENCES attempts ON UPDATE CASCADE  -- a rebuilt attempt may get a higher number

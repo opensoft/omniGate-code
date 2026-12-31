@@ -7,6 +7,7 @@ cut contact, or do something in the made-up factory, such as withdrawing the app
 
 import json
 import re
+import socket
 import time
 from collections import Counter
 from http.client import HTTPException
@@ -38,10 +39,20 @@ def after(operation, call, said):
     return before(operation, call) | more
 
 
+def one_address(host):
+    """The address itself. `0` and an empty name are other words for every address of this computer."""
+    try:
+        found = socket.gethostbyname(host)
+    except OSError as fault:
+        raise ValueError(f"name the one address that the test machine can reach, and not {host}") from fault
+    if found == "0.0.0.0":
+        raise ValueError("name the one address that the test machine can reach")
+    return found
+
+
 class Relay:
     def __init__(self, host, port, observer):
-        if host in ("", "0.0.0.0", "::"):
-            raise ValueError("name the one address that the test machine can reach")
+        address = one_address(host)
         self.observer, self.lock = observer, RLock()
         self.target = None          # the socket file of the service, or None while it is down
         self.patience = 60          # seconds to wait for the service
@@ -71,7 +82,7 @@ class Relay:
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer((host, port), Handler)
+        self.server = ThreadingHTTPServer((address, port), Handler)
         self.server.daemon_threads = True
         self.url = f"http://{host}:{self.server.server_port}"
         self.thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)

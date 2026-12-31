@@ -241,7 +241,7 @@ def test_the_test_listens_on_the_named_address_only(served):
         pass
 
 
-@pytest.mark.parametrize("host", ["", "0.0.0.0", "::"])
+@pytest.mark.parametrize("host", ["", "0", "0x0", "0.0", "000.0.0.0", "0.0.0.0", "::"])
 def test_the_test_never_listens_on_every_address(host):
     with pytest.raises(ValueError, match="name the one address"):
         Relay(host, 0, None)
